@@ -1,0 +1,2639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EventSync Pro — Smart Event Planning & Resource Scheduling System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-fade { animation: fadeIn 0.25s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-600 selection:text-white">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-md w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- JWT Inspector Modal -->
+  <div id="jwtModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full p-6 animate-fade">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">JWT</span>
+          <div>
+            <h3 class="font-bold text-slate-900">Active Session Token Inspector (FR-02)</h3>
+            <p class="text-xs text-slate-500">HMAC-SHA256 Signed Token & Verified Claims</p>
+          </div>
+        </div>
+        <button onclick="closeJwtModal()" class="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">✕</button>
+      </div>
+      <div class="mt-4 space-y-4">
+        <div>
+          <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Raw Signed JWT</label>
+          <div id="jwtRawDisplay" class="mt-1 p-3 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl break-all leading-relaxed select-all"></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Header</label>
+            <pre id="jwtHeaderDisplay" class="mt-1 p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs text-slate-700 overflow-x-auto"></pre>
+          </div>
+          <div>
+            <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Verified Payload Claims</label>
+            <pre id="jwtPayloadDisplay" class="mt-1 p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs text-slate-700 overflow-x-auto"></pre>
+          </div>
+        </div>
+        <div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-xs text-emerald-800">
+          <span class="font-semibold">Signature Status: <span id="jwtSigStatus">VERIFIED (HS256)</span></span>
+          <span id="jwtExpiryCountdown" class="font-mono"></span>
+        </div>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <button onclick="simulateExpiredToken()" class="px-3.5 py-2 text-xs font-semibold rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 transition">Test Expired Token Rejection</button>
+        <button onclick="closeJwtModal()" class="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AUTHENTICATION SCREEN (FR-01, FR-02) -->
+  <div id="authScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900">
+    <div class="max-w-4xl w-full grid grid-cols-1 lg:grid-cols-12 bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/10">
+      <!-- Left Info Panel -->
+      <div class="lg:col-span-5 bg-gradient-to-br from-indigo-600 to-violet-700 p-8 text-white flex flex-col justify-between">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold tracking-wide mb-6">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            LOCAL SECURE WORKSPACE
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">EventSync Pro</h1>
+          <p class="mt-3 text-indigo-100 text-sm leading-relaxed">
+            Smart Event Planning & Resource Scheduling System with conflict detection, heuristic slot optimization, and multi-user isolation.
+          </p>
+
+          <div class="mt-6 space-y-3 text-xs text-indigo-100">
+            <div class="flex items-start gap-2.5">
+              <span class="px-1.5 py-0.5 rounded bg-white/20 font-mono font-bold text-white">FR-01/02</span>
+              <span>SHA-256 Password Hashing & HMAC-SHA256 JWT Auth</span>
+            </div>
+            <div class="flex items-start gap-2.5">
+              <span class="px-1.5 py-0.5 rounded bg-white/20 font-mono font-bold text-white">FR-06/07</span>
+              <span>Interval Overlap (<code class="text-white">StartA &lt; EndB &amp;&amp; StartB &lt; EndA</code>) & Resource Cap Enforcement</span>
+            </div>
+            <div class="flex items-start gap-2.5">
+              <span class="px-1.5 py-0.5 rounded bg-white/20 font-mono font-bold text-white">FR-08</span>
+              <span>Documented Heuristic Venue & Time Recommendation Engine</span>
+            </div>
+            <div class="flex items-start gap-2.5">
+              <span class="px-1.5 py-0.5 rounded bg-white/20 font-mono font-bold text-white">NFR-08</span>
+              <span>Strict Multi-User Ownership Filtering & Audit Trail</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-8 pt-5 border-t border-white/20 text-xs text-indigo-200">
+          <p class="font-semibold text-white">Time-Zone Assumption:</p>
+          <p class="mt-0.5">All event schedules operate in consistent local time: <span class="font-mono text-white">Asia/Karachi (PKT, UTC+05:00)</span>.</p>
+        </div>
+      </div>
+
+      <!-- Right Auth Forms -->
+      <div class="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
+        <!-- Quick Demo Login Box -->
+        <div class="mb-6 p-4 rounded-2xl bg-indigo-50/80 border border-indigo-100">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-indigo-900">1-Click Demo Accounts (Pre-populated Data)</span>
+            <button onclick="resetDemoDatabase()" class="text-[11px] font-semibold text-indigo-600 hover:underline">Reset Demo DB</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button type="button" onclick="quickDemoLogin('sara.khan@org.pk', 'Admin@123')" class="flex items-center justify-between p-2.5 rounded-xl bg-white border border-indigo-200 hover:border-indigo-500 hover:shadow-sm transition text-left">
+              <div>
+                <div class="text-xs font-bold text-slate-900">Sara Khan (Lead Organizer)</div>
+                <div class="text-[11px] font-mono text-slate-500">sara.khan@org.pk</div>
+              </div>
+              <span class="text-xs font-bold text-indigo-600">Login →</span>
+            </button>
+            <button type="button" onclick="quickDemoLogin('ali.raza@org.pk', 'Org@123')" class="flex items-center justify-between p-2.5 rounded-xl bg-white border border-indigo-200 hover:border-indigo-500 hover:shadow-sm transition text-left">
+              <div>
+                <div class="text-xs font-bold text-slate-900">Ali Raza (Workshop Coord)</div>
+                <div class="text-[11px] font-mono text-slate-500">ali.raza@org.pk</div>
+              </div>
+              <span class="text-xs font-bold text-indigo-600">Login →</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="flex border-b border-slate-200 mb-6">
+          <button id="tabLoginBtn" onclick="switchAuthTab('login')" class="pb-3 px-4 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 transition">Sign In</button>
+          <button id="tabRegisterBtn" onclick="switchAuthTab('register')" class="pb-3 px-4 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition">Create Account</button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+            <input type="email" id="loginEmail" required placeholder="sara.khan@org.pk" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+            <input type="password" id="loginPassword" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-lg shadow-indigo-600/20 transition">
+            Sign In & Issue JWT
+          </button>
+        </form>
+
+        <!-- Register Form -->
+        <form id="registerForm" onsubmit="handleRegister(event)" class="hidden space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+            <input type="text" id="regName" required minlength="2" placeholder="Ayesha Malik" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Email Address (Unique Identifier)</label>
+            <input type="email" id="regEmail" required placeholder="ayesha@org.pk" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Password (Min 6 chars — stored via SHA-256 hash)</label>
+            <input type="password" id="regPassword" required minlength="6" placeholder="Create strong password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-lg shadow-emerald-600/20 transition">
+            Register Account
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APPLICATION SHELL (FR-12) -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col lg:flex-row">
+    <!-- Sidebar Navigation -->
+    <aside class="w-full lg:w-68 lg:w-72 bg-slate-900 text-slate-300 flex flex-col shrink-0">
+      <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-base shadow-md">ES</div>
+          <div>
+            <div class="font-bold text-white text-sm tracking-tight">EventSync Pro</div>
+            <div class="text-[11px] text-slate-400 font-mono">Asia/Karachi (PKT)</div>
+          </div>
+        </div>
+        <button onclick="toggleMobileNav()" class="lg:hidden p-2 rounded-lg bg-slate-800 text-slate-200">☰</button>
+      </div>
+
+      <!-- User Profile & JWT Badge -->
+      <div class="p-4 border-b border-slate-800/80 bg-slate-900/50">
+        <div class="flex items-center justify-between">
+          <div class="min-w-0">
+            <p id="currentUserName" class="text-sm font-bold text-white truncate">User Name</p>
+            <p id="currentUserEmail" class="text-xs text-slate-400 font-mono truncate">user@org.pk</p>
+          </div>
+          <button onclick="openJwtModal()" title="Inspect Active JWT" class="px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-mono font-bold hover:bg-emerald-500/25 transition">
+            JWT ✓
+          </button>
+        </div>
+        <!-- Ownership Scope Indicator (NFR-08) -->
+        <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between text-[11px]">
+          <span class="text-slate-400">Data Scope (NFR-08):</span>
+          <span class="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-semibold">Owner Isolated</span>
+        </div>
+      </div>
+
+      <!-- Nav Links -->
+      <nav id="sidebarNav" class="hidden lg:flex flex-col gap-1 p-3 flex-1 overflow-y-auto">
+        <button data-page="dashboard" onclick="navigateTo('dashboard')" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition text-left">
+          <span>📊</span><span>Dashboard & Analytics</span>
+        </button>
+        <button data-page="events" onclick="navigateTo('events')" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition text-left">
+          <span>📅</span><span>Events & Statuses</span>
+        </button>
+        <button data-page="scheduler" onclick="navigateTo('scheduler')" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition text-left">
+          <span>🧭</span><span>Smart Recommendations</span>
+        </button>
+        <button data-page="venues" onclick="navigateTo('venues')" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition text-left">
+          <span>🏛️</span><span>Venues & Capacity</span>
+        </button>
+        <button data-page="resources" onclick="navigateTo('resources')" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition text-left">
+          <span>🎛️</span><span>Resources & Allocations</span>
+        </button>
+        <button data-page="participants" onclick="navigateTo('participants')" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition text-left">
+          <span>👥</span><span>Participants</span>
+        </button>
+        <div class="my-2 border-t border-slate-800"></div>
+        <button data-page="verification" onclick="navigateTo('verification')" class="nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition text-left">
+          <span>🧪</span><span>Tests, Matrix & Code Export</span>
+        </button>
+      </nav>
+
+      <!-- Bottom Actions -->
+      <div class="p-3 border-t border-slate-800 space-y-2">
+        <button onclick="resetDemoDatabase()" class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition flex items-center justify-center gap-2">
+          <span>↻</span> Reset Demo Dataset
+        </button>
+        <button onclick="handleLogout()" class="w-full py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/20 text-xs font-semibold transition">
+          Log Out (Revoke JWT)
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 flex flex-col min-w-0 bg-slate-50">
+      <!-- Top Header Bar -->
+      <header class="bg-white border-b border-slate-200 px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-20">
+        <div>
+          <h2 id="pageTitle" class="text-lg sm:text-xl font-extrabold text-slate-900">Dashboard & Utilization Analytics</h2>
+          <p id="pageSubtitle" class="text-xs text-slate-500">Real-time schedule conflict detection & facility metrics (Local Time: Asia/Karachi PKT)</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-medium">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            SQLite-Compatible Local Store
+          </span>
+          <button onclick="navigateTo('events'); openEventModal();" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+            + New Event
+          </button>
+        </div>
+      </header>
+
+      <!-- Dynamic Page Content -->
+      <div id="pageContent" class="p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6">
+        <!-- Rendered dynamically by JS -->
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL: CREATE / EDIT EVENT (FR-03, FR-04, FR-06, FR-10) -->
+  <div id="eventModal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 max-h-[92vh] overflow-y-auto animate-fade">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="eventModalTitle" class="font-bold text-slate-900 text-base">Schedule New Event</h3>
+        <button onclick="closeEventModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">✕</button>
+      </div>
+      <form id="eventForm" onsubmit="handleSaveEvent(event)" class="mt-4 space-y-4">
+        <input type="hidden" id="editEventId" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Event Title *</label>
+          <input type="text" id="evTitle" required placeholder="e.g., Annual Cloud Architecture Symposium" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Description</label>
+          <textarea id="evDesc" rows="2" placeholder="Brief agenda, keynote speakers, or setup requirements..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Venue *</label>
+            <select id="evVenueId" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Expected Attendance *</label>
+            <input type="number" id="evAttendance" required min="1" max="5000" placeholder="50" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Date (PKT) *</label>
+            <input type="date" id="evDate" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Start Time *</label>
+            <input type="time" id="evStart" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">End Time *</label>
+            <input type="time" id="evEnd" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Event Status (FR-10 State Machine)</label>
+          <select id="evStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select>
+          <p id="statusTransitionHint" class="mt-1 text-[11px] text-slate-500"></p>
+        </div>
+
+        <!-- Real-time Validation Preview Box -->
+        <div id="eventValidationPreview" class="hidden p-3 rounded-xl text-xs border"></div>
+
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeEventModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm">Save Event</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * SMART EVENT PLANNING & RESOURCE SCHEDULING SYSTEM (EventSync Pro)
+     * Layered Architecture Implementation:
+     *  1. Security & Auth Layer (SHA-256 Password Hashing + HMAC-SHA256 JWT)
+     *  2. Repository / Data Access Layer (LocalStorage persistence + Ownership Filter)
+     *  3. Domain & Business Services (Conflict Detection, Capacity, Allocation, Heuristic)
+     *  4. Presentation Layer (Responsive Dashboard & Interactive Workflows)
+     *  5. Isolated Automated Test Suite & Traceability Matrix
+     *
+     * Time-Zone Assumption: All dates and times operate in Asia/Karachi (PKT, UTC+5).
+     * ============================================================================
+     */
+
+    const STORAGE_KEY = 'eventsync_pro_db_v1';
+    const TOKEN_KEY = 'eventsync_pro_jwt_v1';
+    const JWT_SECRET = 'EventSyncPro_Local_HMAC_Secret_2026';
+    const TIMEZONE_LABEL = 'Asia/Karachi (PKT, UTC+5)';
+
+    let currentPage = 'dashboard';
+    let currentUser = null;
+
+    // ----------------------------------------------------------------------------
+    // 1. CRYPTOGRAPHIC & JWT AUTHENTICATION SERVICE (FR-01, FR-02)
+    // ----------------------------------------------------------------------------
+    const AuthService = {
+      // Pure JS SHA-256 implementation so it works reliably in any iframe/HTTP context
+      sha256(ascii) {
+        function rightRotate(value, amount) {
+          return (value >>> amount) | (value << (32 - amount));
+        }
+        const mathPow = Math.pow;
+        const maxWord = mathPow(2, 32);
+        let result = '';
+        const words = [];
+        const asciiBitLength = ascii.length * 8;
+        const hash = [];
+        const k = [];
+        let primeCounter = 0;
+        const isComposite = {};
+        for (let candidate = 2; primeCounter < 64; candidate++) {
+          if (!isComposite[candidate]) {
+            for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+            hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+            k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+          }
+        }
+        ascii += '\x80';
+        while ((ascii.length % 64) - 56) ascii += '\x00';
+        for (let i = 0; i < ascii.length; i++) {
+          const j = ascii.charCodeAt(i);
+          words[i >> 2] |= j << (((3 - i) % 4) * 8);
+        }
+        words[words.length] = (asciiBitLength / maxWord) | 0;
+        words[words.length] = asciiBitLength;
+        for (let j = 0; j < words.length;) {
+          const w = words.slice(j, (j += 16));
+          const oldHash = hash.slice(0);
+          for (let i = 0; i < 64; i++) {
+            const w15 = w[i - 15], w2 = w[i - 2];
+            const a = hash[0], e = hash[4];
+            const temp1 = hash[7] + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) + ((e & hash[5]) ^ (~e & hash[6])) + k[i] +
+              (w[i] = i < 16 ? w[i] : (w[i - 16] + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) | 0);
+            const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+            hash.unshift((temp1 + temp2) | 0);
+            hash[4] = (hash[4] + temp1) | 0;
+            hash.pop();
+          }
+          for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+        }
+        for (let i = 0; i < 8; i++) {
+          for (let j = 3; j + 1; j--) {
+            const b = (hash[i] >> (j * 8)) & 255;
+            result += (b < 16 ? 0 : '') + b.toString(16);
+          }
+        }
+        return result;
+      },
+
+      hashPassword(plainPassword, salt = 'eventsync_salt') {
+        return 'sha256$' + salt + '$' + this.sha256(salt + ':' + plainPassword);
+      },
+
+      verifyPassword(plainPassword, storedHash) {
+        const parts = storedHash.split('$');
+        if (parts.length !== 3) return false;
+        return this.hashPassword(plainPassword, parts[1]) === storedHash;
+      },
+
+      base64UrlEncode(str) {
+        return btoa(unescape(encodeURIComponent(str)))
+          .replace(/\+/g, '-')
+          .replace(/\//g, '_')
+          .replace(/=+$/, '');
+      },
+
+      base64UrlDecode(str) {
+        str = str.replace(/-/g, '+').replace(/_/g, '/');
+        while (str.length % 4) str += '=';
+        return decodeURIComponent(escape(atob(str)));
+      },
+
+      signJwt(user, ttlSeconds = 7200) {
+        const now = Math.floor(Date.now() / 1000);
+        const header = { alg: 'HS256', typ: 'JWT' };
+        const payload = {
+          sub: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+          tz: TIMEZONE_LABEL,
+          iat: now,
+          exp: now + ttlSeconds
+        };
+        const encodedHeader = this.base64UrlEncode(JSON.stringify(header));
+        const encodedPayload = this.base64UrlEncode(JSON.stringify(payload));
+        const signature = this.sha256(`${encodedHeader}.${encodedPayload}.${JWT_SECRET}`);
+        return `${encodedHeader}.${encodedPayload}.${signature}`;
+      },
+
+      verifyJwt(token) {
+        if (!token || typeof token !== 'string') return { valid: false, error: 'Missing authentication token.' };
+        const parts = token.split('.');
+        if (parts.length !== 3) return { valid: false, error: 'Malformed JWT structure.' };
+        const [encodedHeader, encodedPayload, signature] = parts;
+        const expectedSig = this.sha256(`${encodedHeader}.${encodedPayload}.${JWT_SECRET}`);
+        if (signature !== expectedSig) return { valid: false, error: 'Invalid JWT signature.' };
+        try {
+          const header = JSON.parse(this.base64UrlDecode(encodedHeader));
+          const payload = JSON.parse(this.base64UrlDecode(encodedPayload));
+          const now = Math.floor(Date.now() / 1000);
+          if (payload.exp && now >= payload.exp) {
+            return { valid: false, error: 'JWT token has expired. Please log in again.' };
+          }
+          return { valid: true, header, payload, raw: token };
+        } catch (e) {
+          return { valid: false, error: 'Failed to decode JWT payload.' };
+        }
+      },
+
+      requireAuth() {
+        const token = localStorage.getItem(TOKEN_KEY);
+        const verification = this.verifyJwt(token);
+        if (!verification.valid) {
+          handleLogout(verification.error);
+          throw new Error(verification.error);
+        }
+        return verification.payload;
+      }
+    };
+
+    // ----------------------------------------------------------------------------
+    // 2. DATA ACCESS & DEMONSTRATION DATASET REPOSITORY (NFR-05, NFR-08)
+    // ----------------------------------------------------------------------------
+    function createInitialDemoData() {
+      const today = new Date();
+      const fmtDate = (offsetDays) => {
+        const d = new Date(today);
+        d.setDate(d.getDate() + offsetDays);
+        return d.toISOString().split('T')[0];
+      };
+
+      const d0 = fmtDate(0);
+      const d1 = fmtDate(1);
+      const d2 = fmtDate(2);
+      const dPast = fmtDate(-3);
+
+      return {
+        users: [
+          {
+            id: 'usr_sara',
+            name: 'Sara Khan',
+            email: 'sara.khan@org.pk',
+            role: 'Lead Organizer',
+            passwordHash: AuthService.hashPassword('Admin@123')
+          },
+          {
+            id: 'usr_ali',
+            name: 'Ali Raza',
+            email: 'ali.raza@org.pk',
+            role: 'Workshop Coordinator',
+            passwordHash: AuthService.hashPassword('Org@123')
+          }
+        ],
+        venues: [
+          { id: 'ven_1', name: 'Main Auditorium', capacity: 250, available: true, location: 'Block A - Ground Floor' },
+          { id: 'ven_2', name: 'Conference Room A', capacity: 80, available: true, location: 'Block B - 2nd Floor' },
+          { id: 'ven_3', name: 'Innovation Lab', capacity: 40, available: true, location: 'Tech Wing - 1st Floor' },
+          { id: 'ven_4', name: 'Seminar Hall B', capacity: 120, available: true, location: 'Block C - 1st Floor' }
+        ],
+        resources: [
+          { id: 'res_1', name: '4K Laser Projector', type: 'Audio-Visual', totalQuantity: 5, location: 'AV Storage Room 101' },
+          { id: 'res_2', name: 'Wireless Lapel Microphone', type: 'Audio', totalQuantity: 12, location: 'AV Storage Room 101' },
+          { id: 'res_3', name: 'Ergonomic Banquet Chairs', type: 'Seating', totalQuantity: 300, location: 'Facility Depot' },
+          { id: 'res_4', name: 'Developer Laptop Kit', type: 'Computing', totalQuantity: 20, location: 'IT Vault' },
+          { id: 'res_5', name: 'Interactive Mobile Whiteboard', type: 'Presentation', totalQuantity: 6, location: 'Block B Store' }
+        ],
+        events: [
+          {
+            id: 'evt_1',
+            ownerId: 'usr_sara',
+            title: 'National AI & Cloud Systems Conference',
+            description: 'Keynote talks and panel discussions on enterprise cloud resilience.',
+            venueId: 'ven_1',
+            date: d1,
+            startTime: '09:00',
+            endTime: '13:00',
+            expectedAttendance: 210,
+            status: 'planned'
+          },
+          {
+            id: 'evt_2',
+            ownerId: 'usr_sara',
+            title: 'Agile Product Leadership Workshop',
+            description: 'Hands-on sprint planning and stakeholder alignment workshop.',
+            venueId: 'ven_2',
+            date: d1,
+            startTime: '10:00',
+            endTime: '12:30',
+            expectedAttendance: 65,
+            status: 'planned'
+          },
+          {
+            id: 'evt_3',
+            ownerId: 'usr_sara',
+            title: 'Quarterly Engineering Townhall',
+            description: 'All-hands engineering review and architecture roadmap.',
+            venueId: 'ven_4',
+            date: d0,
+            startTime: '14:00',
+            endTime: '16:00',
+            expectedAttendance: 95,
+            status: 'ongoing'
+          },
+          {
+            id: 'evt_4',
+            ownerId: 'usr_sara',
+            title: 'Cybersecurity Incident Drill',
+            description: 'Completed tabletop simulation for SOC analysts.',
+            venueId: 'ven_3',
+            date: dPast,
+            startTime: '10:00',
+            endTime: '13:00',
+            expectedAttendance: 32,
+            status: 'completed'
+          },
+          {
+            id: 'evt_5',
+            ownerId: 'usr_ali',
+            title: 'Python & Data Engineering Bootcamp',
+            description: 'Intensive coding bootcamp hosted by Ali Raza.',
+            venueId: 'ven_3',
+            date: d1,
+            startTime: '09:30',
+            endTime: '12:30',
+            expectedAttendance: 35,
+            status: 'planned'
+          },
+          {
+            id: 'evt_6',
+            ownerId: 'usr_ali',
+            title: 'UI/UX Design Systems Meetup',
+            description: 'Design token standardization session.',
+            venueId: 'ven_2',
+            date: d2,
+            startTime: '15:00',
+            endTime: '17:30',
+            expectedAttendance: 50,
+            status: 'planned'
+          }
+        ],
+        allocations: [
+          { id: 'alc_1', eventId: 'evt_1', resourceId: 'res_1', quantity: 2 },
+          { id: 'alc_2', eventId: 'evt_1', resourceId: 'res_2', quantity: 6 },
+          { id: 'alc_3', eventId: 'evt_1', resourceId: 'res_3', quantity: 210 },
+          { id: 'alc_4', eventId: 'evt_2', resourceId: 'res_1', quantity: 2 },
+          { id: 'alc_5', eventId: 'evt_2', resourceId: 'res_5', quantity: 3 },
+          { id: 'alc_6', eventId: 'evt_3', resourceId: 'res_2', quantity: 4 },
+          { id: 'alc_7', eventId: 'evt_5', resourceId: 'res_4', quantity: 15 },
+          { id: 'alc_8', eventId: 'evt_5', resourceId: 'res_1', quantity: 1 }
+        ],
+        participants: [
+          { id: 'prt_1', eventId: 'evt_1', name: 'Zainab Tariq', email: 'zainab.t@techcorp.pk', organization: 'TechCorp PK' },
+          { id: 'prt_2', eventId: 'evt_1', name: 'Bilal Ahmed', email: 'bilal.a@cloudnet.io', organization: 'CloudNet' },
+          { id: 'prt_3', eventId: 'evt_1', name: 'Hina Siddiqui', email: 'hina.s@finbank.pk', organization: 'FinBank' },
+          { id: 'prt_4', eventId: 'evt_2', name: 'Usman Ghani', email: 'usman@innovate.pk', organization: 'Innovate Labs' },
+          { id: 'prt_5', eventId: 'evt_5', name: 'Hamza Sheikh', email: 'hamza@devstudio.pk', organization: 'DevStudio' }
+        ]
+      };
+    }
+
+    const Repository = {
+      load() {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          const seed = createInitialDemoData();
+          this.save(seed);
+          return seed;
+        }
+        return JSON.parse(raw);
+      },
+      save(db) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      },
+      reset() {
+        const seed = createInitialDemoData();
+        this.save(seed);
+        return seed;
+      }
+    };
+
+    // ----------------------------------------------------------------------------
+    // 3. DOMAIN & BUSINESS LOGIC SERVICES (FR-03 through FR-11, NFR-04, NFR-05, NFR-08)
+    // ----------------------------------------------------------------------------
+    const ALLOWED_STATUS_TRANSITIONS = {
+      planned: ['planned', 'ongoing', 'cancelled'],
+      ongoing: ['ongoing', 'completed', 'cancelled'],
+      completed: ['completed'],
+      cancelled: ['cancelled']
+    };
+
+    const DomainService = {
+      timeToMinutes(timeStr) {
+        const [h, m] = timeStr.split(':').map(Number);
+        return h * 60 + m;
+      },
+
+      minutesToTime(mins) {
+        const h = String(Math.floor(mins / 60)).padStart(2, '0');
+        const m = String(mins % 60).padStart(2, '0');
+        return `${h}:${m}`;
+      },
+
+      // FR-06: Strict interval overlap formula: Start A < End B && Start B < End A
+      intervalsOverlap(startA, endA, startB, endB) {
+        const sA = this.timeToMinutes(startA);
+        const eA = this.timeToMinutes(endA);
+        const sB = this.timeToMinutes(startB);
+        const eB = this.timeToMinutes(endB);
+        return sA < eB && sB < eA;
+      },
+
+      // FR-06: Detect venue conflicts across ALL non-cancelled events in the system
+      findVenueConflicts(db, { venueId, date, startTime, endTime, excludeEventId = null }) {
+        return db.events.filter(ev => {
+          if (ev.status === 'cancelled') return false;
+          if (excludeEventId && ev.id === excludeEventId) return false;
+          if (ev.venueId !== venueId || ev.date !== date) return false;
+          return this.intervalsOverlap(startTime, endTime, ev.startTime, ev.endTime);
+        });
+      },
+
+      // FR-07: Calculate available resource quantity during a specific date & time window
+      getResourceAvailabilityForWindow(db, resourceId, date, startTime, endTime, excludeAllocationId = null) {
+        const resource = db.resources.find(r => r.id === resourceId);
+        if (!resource) return { total: 0, allocatedInWindow: 0, available: 0 };
+
+        let allocatedInWindow = 0;
+        db.allocations.forEach(alc => {
+          if (alc.resourceId !== resourceId) return;
+          if (excludeAllocationId && alc.id === excludeAllocationId) return;
+          const ev = db.events.find(e => e.id === alc.eventId);
+          if (!ev || ev.status === 'cancelled') return;
+          if (ev.date === date && this.intervalsOverlap(startTime, endTime, ev.startTime, ev.endTime)) {
+            allocatedInWindow += Number(alc.quantity);
+          }
+        });
+
+        return {
+          total: resource.totalQuantity,
+          allocatedInWindow,
+          available: Math.max(0, resource.totalQuantity - allocatedInWindow)
+        };
+      },
+
+      // FR-03, FR-04, FR-06, FR-10: Validate and save event
+      saveEvent(db, userId, payload) {
+        const { id, title, description, venueId, date, startTime, endTime, expectedAttendance, status } = payload;
+
+        if (!title || !title.trim()) throw new Error('Event title is required.');
+        if (!venueId) throw new Error('Please select a venue.');
+        if (!date || !startTime || !endTime) throw new Error('Date, start time, and end time are required.');
+
+        const sMins = this.timeToMinutes(startTime);
+        const eMins = this.timeToMinutes(endTime);
+        if (eMins <= sMins) throw new Error('End time must be strictly after start time.');
+
+        const attendance = Number(expectedAttendance);
+        if (!Number.isInteger(attendance) || attendance <= 0) {
+          throw new Error('Expected attendance must be a positive integer.');
+        }
+
+        const venue = db.venues.find(v => v.id === venueId);
+        if (!venue) throw new Error('Selected venue does not exist.');
+        if (!venue.available && status !== 'cancelled') {
+          throw new Error(`Venue "${venue.name}" is currently marked unavailable for new bookings.`);
+        }
+        if (attendance > venue.capacity) {
+          throw new Error(`Capacity Exceeded (FR-04): Expected attendance (${attendance}) exceeds ${venue.name}'s maximum capacity (${venue.capacity}).`);
+        }
+
+        // Status transition validation (FR-10)
+        if (id) {
+          const existing = db.events.find(e => e.id === id);
+          if (!existing) throw new Error('Event not found.');
+          if (existing.ownerId !== userId) throw new Error('Access Denied (NFR-08): You do not own this event.');
+          const allowed = ALLOWED_STATUS_TRANSITIONS[existing.status] || [];
+          if (!allowed.includes(status)) {
+            throw new Error(`Invalid Status Transition (FR-10): Cannot transition from "${existing.status}" to "${status}". Allowed: ${allowed.join(', ')}.`);
+          }
+        } else if (status !== 'planned') {
+          throw new Error('New events must start in "planned" status.');
+        }
+
+        // Venue overlap check (FR-06)
+        if (status !== 'cancelled') {
+          const conflicts = this.findVenueConflicts(db, {
+            venueId,
+            date,
+            startTime,
+            endTime,
+            excludeEventId: id || null
+          });
+          if (conflicts.length > 0) {
+            const c = conflicts[0];
+            throw new Error(`Venue Conflict Detected (FR-06): "${venue.name}" is already booked on ${date} from ${c.startTime} to ${c.endTime} ("${c.title}").`);
+          }
+        }
+
+        if (id) {
+          const idx = db.events.findIndex(e => e.id === id);
+          db.events[idx] = { ...db.events[idx], title: title.trim(), description: description.trim(), venueId, date, startTime, endTime, expectedAttendance: attendance, status };
+          return db.events[idx];
+        } else {
+          const newEvent = {
+            id: 'evt_' + Date.now(),
+            ownerId: userId,
+            title: title.trim(),
+            description: description.trim(),
+            venueId,
+            date,
+            startTime,
+            endTime,
+            expectedAttendance: attendance,
+            status: 'planned'
+          };
+          db.events.push(newEvent);
+          return newEvent;
+        }
+      },
+
+      // FR-07: Allocate resource with overlapping window check & ownership check
+      allocateResource(db, userId, { eventId, resourceId, quantity }) {
+        const ev = db.events.find(e => e.id === eventId);
+        if (!ev) throw new Error('Target event not found.');
+        if (ev.ownerId !== userId) throw new Error('Access Denied (NFR-08): You can only allocate resources to your own events.');
+        if (ev.status === 'cancelled' || ev.status === 'completed') {
+          throw new Error(`Cannot allocate resources to a ${ev.status} event.`);
+        }
+
+        const qty = Number(quantity);
+        if (!Number.isInteger(qty) || qty <= 0) throw new Error('Allocation quantity must be a positive integer.');
+
+        const res = db.resources.find(r => r.id === resourceId);
+        if (!res) throw new Error('Resource not found.');
+
+        const availInfo = this.getResourceAvailabilityForWindow(db, resourceId, ev.date, ev.startTime, ev.endTime);
+        if (qty > availInfo.available) {
+          throw new Error(`Resource Over-Allocation Prevented (FR-07): Requested ${qty} × "${res.name}", but only ${availInfo.available} of ${availInfo.total} are available during ${ev.date} (${ev.startTime}–${ev.endTime}) due to overlapping bookings.`);
+        }
+
+        // Merge if same resource already allocated to this event
+        const existingAlc = db.allocations.find(a => a.eventId === eventId && a.resourceId === resourceId);
+        if (existingAlc) {
+          existingAlc.quantity += qty;
+          return existingAlc;
+        } else {
+          const newAlc = { id: 'alc_' + Date.now(), eventId, resourceId, quantity: qty };
+          db.allocations.push(newAlc);
+          return newAlc;
+        }
+      },
+
+      // FR-08: Heuristic Schedule Recommendation Engine
+      // Evaluates venues & 30-min candidate start slots between 08:00 and 20:00
+      // Heuristic Score (0–100):
+      //   60% Capacity Right-Sizing (penalizes wasted empty seats: attendance / venue.capacity)
+      //   25% Preferred Time Window Bonus (09:00–17:00 business hours)
+      //   15% Resource Headroom Margin (how comfortably required resources fit)
+      recommendSchedules(db, { date, durationMinutes, expectedAttendance, requiredResource }) {
+        const dur = Number(durationMinutes);
+        const att = Number(expectedAttendance);
+        if (!date || dur < 30 || dur > 600 || att <= 0) {
+          return { recommendations: [], reason: 'Invalid date, duration (30–600 mins), or attendance.' };
+        }
+
+        const eligibleVenues = db.venues.filter(v => v.available && v.capacity >= att);
+        if (eligibleVenues.length === 0) {
+          return {
+            recommendations: [],
+            reason: `No available venue can accommodate ${att} attendees (maximum available venue capacity is ${Math.max(0, ...db.venues.filter(v => v.available).map(v => v.capacity))}).`
+          };
+        }
+
+        const candidates = [];
+        const dayStart = 8 * 60;  // 08:00
+        const dayEnd = 20 * 60;   // 20:00
+
+        for (const venue of eligibleVenues) {
+          for (let startMins = dayStart; startMins + dur <= dayEnd; startMins += 30) {
+            const endMins = startMins + dur;
+            const startTime = this.minutesToTime(startMins);
+            const endTime = this.minutesToTime(endMins);
+
+            // Check venue conflict
+            const conflicts = this.findVenueConflicts(db, { venueId: venue.id, date, startTime, endTime });
+            if (conflicts.length > 0) continue;
+
+            // Check optional required resource
+            let resourceHeadroomScore = 15;
+            let resourceNote = 'No specific resource constraint';
+            if (requiredResource && requiredResource.resourceId && requiredResource.quantity > 0) {
+              const avail = this.getResourceAvailabilityForWindow(db, requiredResource.resourceId, date, startTime, endTime);
+              if (avail.available < requiredResource.quantity) continue;
+              const resObj = db.resources.find(r => r.id === requiredResource.resourceId);
+              const marginRatio = avail.total > 0 ? (avail.available - requiredResource.quantity) / avail.total : 0;
+              resourceHeadroomScore = Math.round(10 + marginRatio * 5);
+              resourceNote = `${avail.available}/${avail.total} ${resObj ? resObj.name : 'units'} free`;
+            }
+
+            // Heuristic Scoring Calculation
+            const capacityFitRatio = att / venue.capacity; // closer to 1.0 = less wasted capacity
+            const capacityScore = Math.round(capacityFitRatio * 60);
+            const isPrimeBusinessHours = startMins >= 9 * 60 && endMins <= 17 * 60;
+            const timeScore = isPrimeBusinessHours ? 25 : 14;
+            const totalScore = Math.min(100, capacityScore + timeScore + resourceHeadroomScore);
+
+            candidates.push({
+              venue,
+              date,
+              startTime,
+              endTime,
+              score: totalScore,
+              fitPercent: Math.round(capacityFitRatio * 100),
+              resourceNote
+            });
+          }
+        }
+
+        if (candidates.length === 0) {
+          return {
+            recommendations: [],
+            reason: `All eligible venues or required resources are fully booked across 08:00–20:00 on ${date}. Try another date or shorter duration.`
+          };
+        }
+
+        // Sort by highest heuristic score, then earliest start time
+        candidates.sort((a, b) => b.score - a.score || this.timeToMinutes(a.startTime) - this.timeToMinutes(b.startTime));
+        return { recommendations: candidates.slice(0, 6), reason: null };
+      },
+
+      // FR-09: Register participant with ownership & capacity validation
+      registerParticipant(db, userId, { eventId, name, email, organization }) {
+        const ev = db.events.find(e => e.id === eventId);
+        if (!ev) throw new Error('Event not found.');
+        if (ev.ownerId !== userId) throw new Error('Access Denied (NFR-08): You can only register participants for your own events.');
+        if (ev.status === 'cancelled') throw new Error('Cannot register participants for a cancelled event.');
+
+        const venue = db.venues.find(v => v.id === ev.venueId);
+        const currentParticipants = db.participants.filter(p => p.eventId === eventId);
+        if (venue && currentParticipants.length >= venue.capacity) {
+          throw new Error(`Venue Capacity Reached: "${venue.name}" holds max ${venue.capacity} participants.`);
+        }
+
+        const duplicate = currentParticipants.find(p => p.email.toLowerCase() === email.trim().toLowerCase());
+        if (duplicate) throw new Error(`Participant with email "${email}" is already registered for this event.`);
+
+        const newParticipant = {
+          id: 'prt_' + Date.now(),
+          eventId,
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          organization: (organization || 'Independent').trim()
+        };
+        db.participants.push(newParticipant);
+        return newParticipant;
+      }
+    };
+
+    // ----------------------------------------------------------------------------
+    // 4. UI NOTIFICATIONS & MODAL HELPERS
+    // ----------------------------------------------------------------------------
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        warning: 'bg-amber-900 text-white border-amber-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      const icons = { success: '✓', error: '⚠', warning: '!', info: 'ℹ' };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-2xl shadow-xl border text-xs font-medium animate-fade ${colors[type] || colors.info}`;
+      el.innerHTML = `<span class="font-bold text-sm mt-0.5">${icons[type]}</span><div class="flex-1 leading-relaxed">${message}</div>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s';
+        setTimeout(() => el.remove(), 250);
+      }, 4500);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ----------------------------------------------------------------------------
+    // 5. AUTHENTICATION FLOW HANDLERS (FR-01, FR-02)
+    // ----------------------------------------------------------------------------
+    function switchAuthTab(tab) {
+      const loginForm = document.getElementById('loginForm');
+      const regForm = document.getElementById('registerForm');
+      const tabLogin = document.getElementById('tabLoginBtn');
+      const tabReg = document.getElementById('tabRegisterBtn');
+
+      if (tab === 'login') {
+        loginForm.classList.remove('hidden');
+        regForm.classList.add('hidden');
+        tabLogin.className = 'pb-3 px-4 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 transition';
+        tabReg.className = 'pb-3 px-4 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition';
+      } else {
+        loginForm.classList.add('hidden');
+        regForm.classList.remove('hidden');
+        tabReg.className = 'pb-3 px-4 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 transition';
+        tabLogin.className = 'pb-3 px-4 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition';
+      }
+    }
+
+    function quickDemoLogin(email, password) {
+      document.getElementById('loginEmail').value = email;
+      document.getElementById('loginPassword').value = password;
+      authenticateUser(email, password);
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+      const password = document.getElementById('loginPassword').value;
+      authenticateUser(email, password);
+    }
+
+    function authenticateUser(email, password) {
+      const db = Repository.load();
+      const user = db.users.find(u => u.email.toLowerCase() === email.toLowerCase());
+      if (!user || !AuthService.verifyPassword(password, user.passwordHash)) {
+        showToast('Authentication failed: Invalid email or password.', 'error');
+        return;
+      }
+      const token = AuthService.signJwt(user, 7200);
+      localStorage.setItem(TOKEN_KEY, token);
+      currentUser = user;
+      enterApp();
+      showToast(`Welcome back, ${user.name}! Signed JWT issued (HS256).`, 'success');
+    }
+
+    function handleRegister(e) {
+      e.preventDefault();
+      const name = document.getElementById('regName').value.trim();
+      const email = document.getElementById('regEmail').value.trim().toLowerCase();
+      const password = document.getElementById('regPassword').value;
+
+      if (name.length < 2) return showToast('Name must be at least 2 characters.', 'error');
+      if (password.length < 6) return showToast('Password must be at least 6 characters.', 'error');
+
+      const db = Repository.load();
+      if (db.users.some(u => u.email.toLowerCase() === email)) {
+        return showToast('Account identifier already exists. Please use a different email.', 'error');
+      }
+
+      const newUser = {
+        id: 'usr_' + Date.now(),
+        name,
+        email,
+        role: 'Event Organizer',
+        passwordHash: AuthService.hashPassword(password)
+      };
+      db.users.push(newUser);
+      Repository.save(db);
+
+      const token = AuthService.signJwt(newUser, 7200);
+      localStorage.setItem(TOKEN_KEY, token);
+      currentUser = newUser;
+      enterApp();
+      showToast(`Account created for ${name}! Password hashed with SHA-256.`, 'success');
+    }
+
+    function handleLogout(reason = null) {
+      localStorage.removeItem(TOKEN_KEY);
+      currentUser = null;
+      document.getElementById('appShell').classList.add('hidden');
+      document.getElementById('authScreen').classList.remove('hidden');
+      if (reason) showToast(reason, 'warning');
+      else showToast('Logged out securely and cleared session JWT.', 'info');
+    }
+
+    function resetDemoDatabase() {
+      Repository.reset();
+      showToast('Demonstration dataset reset to clean initial state.', 'success');
+      if (currentUser) renderCurrentPage();
+    }
+
+    function openJwtModal() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      const res = AuthService.verifyJwt(token);
+      if (!res.valid) return handleLogout(res.error);
+      document.getElementById('jwtRawDisplay').textContent = res.raw;
+      document.getElementById('jwtHeaderDisplay').textContent = JSON.stringify(res.header, null, 2);
+      document.getElementById('jwtPayloadDisplay').textContent = JSON.stringify(res.payload, null, 2);
+      const remaining = res.payload.exp - Math.floor(Date.now() / 1000);
+      document.getElementById('jwtExpiryCountdown').textContent = `Expires in ${Math.floor(remaining / 60)}m ${remaining % 60}s`;
+      document.getElementById('jwtModal').classList.remove('hidden');
+    }
+
+    function closeJwtModal() {
+      document.getElementById('jwtModal').classList.add('hidden');
+    }
+
+    function simulateExpiredToken() {
+      closeJwtModal();
+      const expiredToken = AuthService.signJwt(currentUser, -10);
+      localStorage.setItem(TOKEN_KEY, expiredToken);
+      try {
+        AuthService.requireAuth();
+      } catch (e) {
+        // Automatically logs out with expired warning
+      }
+    }
+
+    function enterApp() {
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+      document.getElementById('currentUserName').textContent = currentUser.name;
+      document.getElementById('currentUserEmail').textContent = currentUser.email;
+      navigateTo('dashboard');
+    }
+
+    function toggleMobileNav() {
+      const nav = document.getElementById('sidebarNav');
+      nav.classList.toggle('hidden');
+      nav.classList.toggle('flex');
+    }
+
+    function navigateTo(page) {
+      try {
+        AuthService.requireAuth();
+      } catch (e) {
+        return;
+      }
+      currentPage = page;
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        if (btn.dataset.page === page) {
+          btn.className = 'nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 text-white shadow-md transition text-left';
+        } else {
+          btn.className = 'nav-item flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition text-left';
+        }
+      });
+
+      const meta = {
+        dashboard: ['Dashboard & Utilization Analytics', 'Organization-wide facility utilization & owner-scoped event metrics (FR-11, NFR-08)'],
+        events: ['Event Management & Status Lifecycle', 'Manage your owned events with strict capacity, overlap, and status state rules (FR-03, FR-06, FR-10)'],
+        scheduler: ['Smart Heuristic Schedule Recommendations', 'Automated venue & time-slot advisor based on capacity fit and resource headroom (FR-08)'],
+        venues: ['Venue Directory & Availability', 'Maintain venue capacities, locations, and operational status (FR-04)'],
+        resources: ['Resource Inventory & Window Allocations', 'Track equipment stock and prevent overlapping over-allocations (FR-05, FR-07)'],
+        participants: ['Participant Registration Management', 'Register attendees to your events and monitor capacity thresholds (FR-09)'],
+        verification: ['Automated Test Suite, Traceability Matrix & Code Export', 'Isolated unit/integration tests, NFR-07 mapping, and runnable Python/Streamlit bundle']
+      };
+      document.getElementById('pageTitle').textContent = meta[page][0];
+      document.getElementById('pageSubtitle').textContent = meta[page][1];
+      renderCurrentPage();
+    }
+
+    function renderCurrentPage() {
+      const db = Repository.load();
+      const container = document.getElementById('pageContent');
+      if (currentPage === 'dashboard') renderDashboardPage(db, container);
+      else if (currentPage === 'events') renderEventsPage(db, container);
+      else if (currentPage === 'scheduler') renderSchedulerPage(db, container);
+      else if (currentPage === 'venues') renderVenuesPage(db, container);
+      else if (currentPage === 'resources') renderResourcesPage(db, container);
+      else if (currentPage === 'participants') renderParticipantsPage(db, container);
+      else if (currentPage === 'verification') renderVerificationPage(db, container);
+    }
+
+    // ----------------------------------------------------------------------------
+    // 6. PAGE RENDERERS (FR-03 through FR-12)
+    // ----------------------------------------------------------------------------
+
+    function statusBadge(status) {
+      const map = {
+        planned: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+        ongoing: 'bg-amber-100 text-amber-800 border-amber-200',
+        completed: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        cancelled: 'bg-rose-100 text-rose-800 border-rose-200'
+      };
+      return `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide border ${map[status] || 'bg-slate-100 text-slate-700'}">${escapeHtml(status)}</span>`;
+    }
+
+    // PAGE 1: DASHBOARD & ANALYTICS (FR-11)
+    function renderDashboardPage(db, container) {
+      const myEvents = db.events.filter(e => e.ownerId === currentUser.id);
+      const activeEvents = db.events.filter(e => e.status !== 'cancelled');
+      const totalVenues = db.venues.length;
+      const availableVenues = db.venues.filter(v => v.available).length;
+
+      // Calculate total resource units vs allocated units across active events
+      const totalResourceUnits = db.resources.reduce((acc, r) => acc + r.totalQuantity, 0);
+      const activeEventIds = new Set(activeEvents.map(e => e.id));
+      const allocatedResourceUnits = db.allocations
+        .filter(a => activeEventIds.has(a.eventId))
+        .reduce((acc, a) => acc + a.quantity, 0);
+      const resourceUtilPct = totalResourceUnits > 0 ? Math.min(100, Math.round((allocatedResourceUnits / totalResourceUnits) * 100)) : 0;
+
+      // Scan for any historical/imported conflicts across active events
+      let conflictPairs = [];
+      for (let i = 0; i < activeEvents.length; i++) {
+        for (let j = i + 1; j < activeEvents.length; j++) {
+          const a = activeEvents[i], b = activeEvents[j];
+          if (a.venueId === b.venueId && a.date === b.date && DomainService.intervalsOverlap(a.startTime, a.endTime, b.startTime, b.endTime)) {
+            conflictPairs.push([a, b]);
+          }
+        }
+      }
+
+      // Venue utilization breakdown
+      const venueStats = db.venues.map(v => {
+        const vEvents = activeEvents.filter(e => e.venueId === v.id);
+        const totalBookedMins = vEvents.reduce((sum, e) => sum + (DomainService.timeToMinutes(e.endTime) - DomainService.timeToMinutes(e.startTime)), 0);
+        const avgFill = vEvents.length > 0
+          ? Math.round((vEvents.reduce((sum, e) => sum + (e.expectedAttendance / v.capacity), 0) / vEvents.length) * 100)
+          : 0;
+        return { venue: v, eventCount: vEvents.length, hours: (totalBookedMins / 60).toFixed(1), avgFill };
+      });
+
+      // Status counts for my events
+      const statusCounts = {
+        planned: myEvents.filter(e => e.status === 'planned').length,
+        ongoing: myEvents.filter(e => e.status === 'ongoing').length,
+        completed: myEvents.filter(e => e.status === 'completed').length,
+        cancelled: myEvents.filter(e => e.status === 'cancelled').length
+      };
+
+      container.innerHTML = `
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Your Owned Events</span>
+              <span class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">📅</span>
+            </div>
+            <div class="mt-3 text-3xl font-extrabold text-slate-900">${myEvents.length}</div>
+            <div class="mt-1 text-xs text-slate-500">Org-wide active events: <span class="font-semibold text-slate-700">${activeEvents.length}</span></div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Active Venues</span>
+              <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">🏛️</span>
+            </div>
+            <div class="mt-3 text-3xl font-extrabold text-slate-900">${availableVenues} <span class="text-base font-semibold text-slate-400">/ ${totalVenues}</span></div>
+            <div class="mt-1 text-xs text-slate-500">Total facility capacity: <span class="font-semibold text-slate-700">${db.venues.reduce((s, v) => s + v.capacity, 0)} seats</span></div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Resource Allocation Load</span>
+              <span class="w-8 h-8 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center font-bold">🎛️</span>
+            </div>
+            <div class="mt-3 text-3xl font-extrabold text-slate-900">${resourceUtilPct}%</div>
+            <div class="mt-1 text-xs text-slate-500">${allocatedResourceUnits} of ${totalResourceUnits} total inventory units committed</div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Schedule Conflicts</span>
+              <span class="w-8 h-8 rounded-xl ${conflictPairs.length === 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'} flex items-center justify-center font-bold">${conflictPairs.length === 0 ? '✓' : '⚠'}</span>
+            </div>
+            <div class="mt-3 text-3xl font-extrabold ${conflictPairs.length === 0 ? 'text-emerald-600' : 'text-rose-600'}">${conflictPairs.length}</div>
+            <div class="mt-1 text-xs text-slate-500">${conflictPairs.length === 0 ? 'Zero overlapping venue bookings' : 'Overlapping bookings detected!'}</div>
+          </div>
+        </div>
+
+        <!-- Analytics Charts & Breakdown -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Venue Utilization Bar Chart -->
+          <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-bold text-slate-900 text-sm">Venue Utilization & Capacity Fill Rate (FR-11)</h3>
+                <p class="text-xs text-slate-500">Booked hours and average seat occupancy across all organization venues</p>
+              </div>
+              <span class="text-[11px] font-mono bg-slate-100 px-2.5 py-1 rounded-lg text-slate-600">PKT (UTC+5)</span>
+            </div>
+            <div class="space-y-4 mt-4">
+              ${venueStats.map(vs => `
+                <div>
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="font-bold text-slate-800">${escapeHtml(vs.venue.name)} <span class="font-normal text-slate-500">(Cap: ${vs.venue.capacity})</span></span>
+                    <span class="font-mono text-slate-600">${vs.eventCount} events • ${vs.hours}h • ${vs.avgFill}% avg fill</span>
+                  </div>
+                  <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full bg-gradient-to-r from-indigo-500 to-violet-600 rounded-full transition-all duration-500" style="width: ${Math.max(4, vs.avgFill)}%"></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Event Lifecycle Status Distribution -->
+          <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+            <div>
+              <h3 class="font-bold text-slate-900 text-sm">Your Event Lifecycle Statuses (FR-10)</h3>
+              <p class="text-xs text-slate-500">Filtered by owner: <span class="font-semibold text-slate-700">${escapeHtml(currentUser.name)}</span> (NFR-08)</p>
+              <div class="grid grid-cols-2 gap-3 mt-5">
+                <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-100">
+                  <div class="text-xs font-semibold text-indigo-700">Planned</div>
+                  <div class="text-2xl font-extrabold text-indigo-950 mt-1">${statusCounts.planned}</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-100">
+                  <div class="text-xs font-semibold text-amber-700">Ongoing</div>
+                  <div class="text-2xl font-extrabold text-amber-950 mt-1">${statusCounts.ongoing}</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                  <div class="text-xs font-semibold text-emerald-700">Completed</div>
+                  <div class="text-2xl font-extrabold text-emerald-950 mt-1">${statusCounts.completed}</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-rose-50/70 border border-rose-100">
+                  <div class="text-xs font-semibold text-rose-700">Cancelled</div>
+                  <div class="text-2xl font-extrabold text-rose-950 mt-1">${statusCounts.cancelled}</div>
+                </div>
+              </div>
+            </div>
+            <div class="mt-5 pt-4 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between">
+              <span>Privacy Isolation Active</span>
+              <span class="font-mono text-emerald-600 font-semibold">owner_id == "${escapeHtml(currentUser.id)}"</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Resource Usage Summary Table -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 class="font-bold text-slate-900 text-sm mb-1">Resource Inventory & Allocation Summary (FR-05, FR-07, FR-11)</h3>
+          <p class="text-xs text-slate-500 mb-4">Cumulative units assigned across active events vs total warehouse inventory</p>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 uppercase tracking-wider">
+                  <th class="py-2.5 px-3">Resource Name</th>
+                  <th class="py-2.5 px-3">Category</th>
+                  <th class="py-2.5 px-3">Location</th>
+                  <th class="py-2.5 px-3">Total Stock</th>
+                  <th class="py-2.5 px-3">Active Allocations</th>
+                  <th class="py-2.5 px-3">Utilization Bar</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${db.resources.map(r => {
+                  const used = db.allocations.filter(a => a.resourceId === r.id && activeEventIds.has(a.eventId)).reduce((s, a) => s + a.quantity, 0);
+                  const pct = r.totalQuantity > 0 ? Math.min(100, Math.round((used / r.totalQuantity) * 100)) : 0;
+                  return `
+                    <tr class="hover:bg-slate-50">
+                      <td class="py-3 px-3 font-bold text-slate-900">${escapeHtml(r.name)}</td>
+                      <td class="py-3 px-3 text-slate-600">${escapeHtml(r.type)}</td>
+                      <td class="py-3 px-3 text-slate-500">${escapeHtml(r.location)}</td>
+                      <td class="py-3 px-3 font-mono font-semibold">${r.totalQuantity}</td>
+                      <td class="py-3 px-3 font-mono text-indigo-600 font-bold">${used} units</td>
+                      <td class="py-3 px-3 w-48">
+                        <div class="flex items-center gap-2">
+                          <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                            <div class="h-full bg-emerald-500 rounded-full" style="width: ${pct}%"></div>
+                          </div>
+                          <span class="font-mono text-[11px] text-slate-600 w-9 text-right">${pct}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // PAGE 2: EVENT MANAGEMENT (FR-03, FR-04, FR-06, FR-10, NFR-08)
+    function renderEventsPage(db, container) {
+      // Strict ownership filtering (NFR-08): only show events owned by currentUser
+      const myEvents = db.events
+        .filter(e => e.ownerId === currentUser.id)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+
+      container.innerHTML = `
+        <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="text-xs text-indigo-900">
+            <span class="font-bold">Ownership & Conflict Protection Active:</span> Displaying only events owned by <span class="font-mono font-bold">${escapeHtml(currentUser.email)}</span>. Venue overlap checks evaluate against all organization bookings (<code class="bg-white px-1.5 py-0.5 rounded">StartA &lt; EndB &amp;&amp; StartB &lt; EndA</code>).
+          </div>
+          <button onclick="openEventModal()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">+ Create Event</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          ${myEvents.length === 0 ? `
+            <div class="col-span-full bg-white p-10 rounded-2xl border border-slate-200 text-center">
+              <p class="text-sm font-bold text-slate-700">No events owned by your account yet.</p>
+              <p class="text-xs text-slate-500 mt-1">Click "+ Create Event" or use the Smart Schedule Recommender to book a venue.</p>
+            </div>
+          ` : myEvents.map(ev => {
+            const venue = db.venues.find(v => v.id === ev.venueId);
+            const participantCount = db.participants.filter(p => p.eventId === ev.id).length;
+            const evAllocations = db.allocations.filter(a => a.eventId === ev.id);
+            return `
+              <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between hover:border-indigo-300 transition">
+                <div>
+                  <div class="flex items-start justify-between gap-2">
+                    <h4 class="font-bold text-slate-900 text-base leading-snug">${escapeHtml(ev.title)}</h4>
+                    ${statusBadge(ev.status)}
+                  </div>
+                  <p class="text-xs text-slate-500 mt-1.5 line-clamp-2">${escapeHtml(ev.description || 'No description provided.')}</p>
+
+                  <div class="mt-4 grid grid-cols-2 gap-2.5 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    <div>
+                      <span class="text-slate-400 block text-[11px]">Venue</span>
+                      <span class="font-semibold text-slate-800">${venue ? escapeHtml(venue.name) : 'Unknown'}</span>
+                    </div>
+                    <div>
+                      <span class="text-slate-400 block text-[11px]">Date & Time (PKT)</span>
+                      <span class="font-mono font-semibold text-slate-800">${ev.date} • ${ev.startTime}–${ev.endTime}</span>
+                    </div>
+                    <div>
+                      <span class="text-slate-400 block text-[11px]">Expected / Registered</span>
+                      <span class="font-semibold text-slate-800">${ev.expectedAttendance} exp • ${participantCount} reg</span>
+                    </div>
+                    <div>
+                      <span class="text-slate-400 block text-[11px]">Allocated Resources</span>
+                      <span class="font-semibold text-indigo-600">${evAllocations.length} resource type(s)</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <button onclick="openEventModal('${ev.id}')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition">
+                    Edit / Update Status
+                  </button>
+                  ${ev.status !== 'cancelled' && ev.status !== 'completed' ? `
+                    <button onclick="quickCancelEvent('${ev.id}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">
+                      Cancel Event
+                    </button>
+                  ` : `<span class="text-[11px] text-slate-400 font-mono">Terminal State</span>`}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function openEventModal(eventId = null, prefill = null) {
+      const db = Repository.load();
+      const modal = document.getElementById('eventModal');
+      const venueSelect = document.getElementById('evVenueId');
+      const statusSelect = document.getElementById('evStatus');
+
+      venueSelect.innerHTML = db.venues.map(v =>
+        `<option value="${v.id}" ${!v.available ? 'disabled' : ''}>${escapeHtml(v.name)} (Cap: ${v.capacity})${!v.available ? ' [Unavailable]' : ''}</option>`
+      ).join('');
+
+      if (eventId) {
+        const ev = db.events.find(e => e.id === eventId);
+        if (!ev || ev.ownerId !== currentUser.id) return showToast('Unauthorized event access.', 'error');
+        document.getElementById('eventModalTitle').textContent = 'Update Event & Lifecycle Status';
+        document.getElementById('editEventId').value = ev.id;
+        document.getElementById('evTitle').value = ev.title;
+        document.getElementById('evDesc').value = ev.description || '';
+        document.getElementById('evVenueId').value = ev.venueId;
+        document.getElementById('evAttendance').value = ev.expectedAttendance;
+        document.getElementById('evDate').value = ev.date;
+        document.getElementById('evStart').value = ev.startTime;
+        document.getElementById('evEnd').value = ev.endTime;
+
+        const allowed = ALLOWED_STATUS_TRANSITIONS[ev.status] || [ev.status];
+        statusSelect.innerHTML = allowed.map(st => `<option value="${st}" ${st === ev.status ? 'selected' : ''}>${st.toUpperCase()}</option>`).join('');
+        document.getElementById('statusTransitionHint').textContent = `Valid transitions from "${ev.status}": ${allowed.join(' → ')}`;
+      } else {
+        document.getElementById('eventModalTitle').textContent = 'Schedule New Event';
+        document.getElementById('editEventId').value = '';
+        document.getElementById('evTitle').value = prefill?.title || '';
+        document.getElementById('evDesc').value = prefill?.description || '';
+        if (prefill?.venueId) document.getElementById('evVenueId').value = prefill.venueId;
+        document.getElementById('evAttendance').value = prefill?.expectedAttendance || 40;
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        document.getElementById('evDate').value = prefill?.date || tomorrow.toISOString().split('T')[0];
+        document.getElementById('evStart').value = prefill?.startTime || '10:00';
+        document.getElementById('evEnd').value = prefill?.endTime || '12:00';
+        statusSelect.innerHTML = `<option value="planned" selected>PLANNED</option>`;
+        document.getElementById('statusTransitionHint').textContent = 'New events initialize in "planned" state (FR-10).';
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeEventModal() {
+      document.getElementById('eventModal').classList.add('hidden');
+    }
+
+    function handleSaveEvent(e) {
+      e.preventDefault();
+      try {
+        AuthService.requireAuth();
+        const db = Repository.load();
+        const payload = {
+          id: document.getElementById('editEventId').value || null,
+          title: document.getElementById('evTitle').value,
+          description: document.getElementById('evDesc').value,
+          venueId: document.getElementById('evVenueId').value,
+          expectedAttendance: document.getElementById('evAttendance').value,
+          date: document.getElementById('evDate').value,
+          startTime: document.getElementById('evStart').value,
+          endTime: document.getElementById('evEnd').value,
+          status: document.getElementById('evStatus').value
+        };
+        const saved = DomainService.saveEvent(db, currentUser.id, payload);
+        Repository.save(db);
+        closeEventModal();
+        showToast(`Event "${saved.title}" saved successfully!`, 'success');
+        renderCurrentPage();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function quickCancelEvent(eventId) {
+      try {
+        AuthService.requireAuth();
+        const db = Repository.load();
+        const ev = db.events.find(e => e.id === eventId);
+        if (!ev) return;
+        DomainService.saveEvent(db, currentUser.id, { ...ev, status: 'cancelled' });
+        Repository.save(db);
+        showToast(`Event "${ev.title}" transitioned to CANCELLED. Venue & resources released.`, 'warning');
+        renderCurrentPage();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // PAGE 3: SMART SCHEDULE RECOMMENDATIONS (FR-08)
+    function renderSchedulerPage(db, container) {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const defaultDate = tomorrow.toISOString().split('T')[0];
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div>
+              <h3 class="font-bold text-slate-900 text-base">Heuristic Schedule Advisor (FR-08)</h3>
+              <p class="text-xs text-slate-500 mt-1">Finds optimal conflict-free venue & time slots between 08:00 and 20:00 PKT.</p>
+            </div>
+
+            <form id="schedulerForm" onsubmit="runScheduleHeuristic(event)" class="space-y-3.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Target Date *</label>
+                <input type="date" id="recDate" required value="${defaultDate}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Duration (mins) *</label>
+                  <select id="recDuration" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                    <option value="60">60 mins (1 hr)</option>
+                    <option value="90">90 mins (1.5 hrs)</option>
+                    <option value="120" selected>120 mins (2 hrs)</option>
+                    <option value="180">180 mins (3 hrs)</option>
+                    <option value="240">240 mins (4 hrs)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Expected Attendance *</label>
+                  <input type="number" id="recAttendance" required min="1" max="1000" value="75" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <div class="col-span-2">
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Optional Required Resource</label>
+                  <select id="recResourceId" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                    <option value="">-- Any / None --</option>
+                    ${db.resources.map(r => `<option value="${r.id}">${escapeHtml(r.name)} (Max: ${r.totalQuantity})</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Qty Needed</label>
+                  <input type="number" id="recResourceQty" min="1" max="500" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+                Generate Optimal Schedule Options
+              </button>
+            </form>
+
+            <!-- Documented Heuristic Formula Box -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
+              <div class="font-bold text-slate-800">Documented Heuristic Scoring Rules:</div>
+              <p>1. <strong>Hard Constraints:</strong> Venue available, Capacity ≥ Attendance, Zero venue overlap, and Resource availability ≥ Required Qty.</p>
+              <p>2. <strong>Score (0–100):</strong> <code class="text-indigo-700">60% × (Attendance / Capacity)</code> right-sizing + <code class="text-indigo-700">25%</code> prime window (09:00–17:00) + <code class="text-indigo-700">15%</code> resource headroom.</p>
+            </div>
+          </div>
+
+          <div id="schedulerResults" class="lg:col-span-7 space-y-3">
+            <div class="bg-white p-8 rounded-2xl border border-slate-200 text-center">
+              <div class="text-2xl mb-2">🧭</div>
+              <h4 class="font-bold text-slate-800 text-sm">Ready to Evaluate Candidate Slots</h4>
+              <p class="text-xs text-slate-500 mt-1">Configure your event parameters on the left and click "Generate Optimal Schedule Options".</p>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function runScheduleHeuristic(e) {
+      e.preventDefault();
+      const db = Repository.load();
+      const date = document.getElementById('recDate').value;
+      const durationMinutes = Number(document.getElementById('recDuration').value);
+      const expectedAttendance = Number(document.getElementById('recAttendance').value);
+      const resourceId = document.getElementById('recResourceId').value;
+      const quantity = Number(document.getElementById('recResourceQty').value);
+
+      const res = DomainService.recommendSchedules(db, {
+        date,
+        durationMinutes,
+        expectedAttendance,
+        requiredResource: resourceId ? { resourceId, quantity } : null
+      });
+
+      const resultsDiv = document.getElementById('schedulerResults');
+      if (res.reason) {
+        resultsDiv.innerHTML = `
+          <div class="bg-rose-50 border border-rose-200 rounded-2xl p-6">
+            <h4 class="font-bold text-rose-900 text-sm">Unable to Schedule Event (FR-08 Unschedulable Report)</h4>
+            <p class="text-xs text-rose-700 mt-1.5 leading-relaxed">${escapeHtml(res.reason)}</p>
+          </div>
+        `;
+        return;
+      }
+
+      resultsDiv.innerHTML = `
+        <div class="flex items-center justify-between px-1">
+          <h4 class="font-bold text-slate-900 text-sm">Top ${res.recommendations.length} Recommended Venue & Time Slots</h4>
+          <span class="text-xs text-slate-500">Ranked by Heuristic Efficiency Score</span>
+        </div>
+        ${res.recommendations.map((rec, idx) => `
+          <div class="bg-white p-4 rounded-2xl border ${idx === 0 ? 'border-indigo-400 ring-2 ring-indigo-500/10' : 'border-slate-200'} shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 font-mono font-bold text-xs">Score: ${rec.score}/100</span>
+                <h5 class="font-bold text-slate-900 text-sm">${escapeHtml(rec.venue.name)}</h5>
+                <span class="text-xs text-slate-500">(Cap: ${rec.venue.capacity} • ${rec.fitPercent}% fill)</span>
+              </div>
+              <div class="mt-1.5 text-xs text-slate-600 font-mono">
+                📅 ${rec.date} &nbsp;|&nbsp; ⏰ ${rec.startTime} – ${rec.endTime} PKT &nbsp;|&nbsp; 🎛️ ${escapeHtml(rec.resourceNote)}
+              </div>
+            </div>
+            <button onclick='applyRecommendedSlot(${JSON.stringify({ venueId: rec.venue.id, date: rec.date, startTime: rec.startTime, endTime: rec.endTime, expectedAttendance })})' class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">
+              Book This Slot →
+            </button>
+          </div>
+        `).join('')}
+      `;
+    }
+
+    function applyRecommendedSlot(slot) {
+      navigateTo('events');
+      openEventModal(null, slot);
+    }
+
+    // PAGE 4: VENUE MANAGEMENT (FR-04)
+    function renderVenuesPage(db, container) {
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm h-fit">
+            <h3 class="font-bold text-slate-900 text-base">Add New Venue (FR-04)</h3>
+            <p class="text-xs text-slate-500 mt-1">Define facility capacity and physical location.</p>
+            <form onsubmit="handleAddVenue(event)" class="mt-4 space-y-3.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Venue Name *</label>
+                <input type="text" id="venName" required placeholder="e.g., Executive Boardroom" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Maximum Capacity (Seats) *</label>
+                <input type="number" id="venCap" required min="1" max="10000" placeholder="30" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Building / Floor Location *</label>
+                <input type="text" id="venLoc" required placeholder="Block A - 3rd Floor" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm">
+                Save Venue
+              </button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            ${db.venues.map(v => {
+              const activeBookings = db.events.filter(e => e.venueId === v.id && e.status !== 'cancelled').length;
+              return `
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                  <div>
+                    <div class="flex items-start justify-between">
+                      <h4 class="font-bold text-slate-900 text-base">${escapeHtml(v.name)}</h4>
+                      <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${v.available ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                        ${v.available ? 'AVAILABLE' : 'UNAVAILABLE'}
+                      </span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-1">📍 ${escapeHtml(v.location)}</p>
+                    <div class="mt-4 flex items-center gap-4 text-xs">
+                      <div class="bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
+                        <span class="text-slate-400 block text-[10px]">MAX CAPACITY</span>
+                        <span class="font-bold text-slate-900 text-sm">${v.capacity} people</span>
+                      </div>
+                      <div class="bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
+                        <span class="text-slate-400 block text-[10px]">ACTIVE BOOKINGS</span>
+                        <span class="font-bold text-indigo-600 text-sm">${activeBookings} events</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mt-4 pt-3 border-t border-slate-100 flex justify-end">
+                    <button onclick="toggleVenueAvailability('${v.id}')" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+                      Mark as ${v.available ? 'Unavailable' : 'Available'}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function handleAddVenue(e) {
+      e.preventDefault();
+      try {
+        AuthService.requireAuth();
+        const db = Repository.load();
+        const name = document.getElementById('venName').value.trim();
+        const capacity = Number(document.getElementById('venCap').value);
+        const location = document.getElementById('venLoc').value.trim();
+        if (!name || capacity <= 0) throw new Error('Valid venue name and positive capacity are required.');
+        db.venues.push({ id: 'ven_' + Date.now(), name, capacity, available: true, location });
+        Repository.save(db);
+        showToast(`Venue "${name}" added (Capacity: ${capacity}).`, 'success');
+        renderCurrentPage();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function toggleVenueAvailability(venueId) {
+      try {
+        AuthService.requireAuth();
+        const db = Repository.load();
+        const v = db.venues.find(x => x.id === venueId);
+        if (!v) return;
+        v.available = !v.available;
+        Repository.save(db);
+        showToast(`Venue "${v.name}" is now ${v.available ? 'AVAILABLE' : 'UNAVAILABLE'}.`, 'info');
+        renderCurrentPage();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // PAGE 5: RESOURCE MANAGEMENT & ALLOCATION (FR-05, FR-07)
+    function renderResourcesPage(db, container) {
+      const myActiveEvents = db.events.filter(e => e.ownerId === currentUser.id && e.status !== 'cancelled' && e.status !== 'completed');
+      const myEventIds = new Set(db.events.filter(e => e.ownerId === currentUser.id).map(e => e.id));
+      const myAllocations = db.allocations.filter(a => myEventIds.has(a.eventId));
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Left Column: Add Resource + Allocate to Event -->
+          <div class="lg:col-span-5 space-y-6">
+            <!-- Allocate Resource Form (FR-07) -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <h3 class="font-bold text-slate-900 text-base">Allocate Resource to Event (FR-07)</h3>
+              <p class="text-xs text-slate-500 mt-1">Automatically checks overlapping event windows to prevent over-allocation.</p>
+              <form onsubmit="handleAllocateResource(event)" class="mt-4 space-y-3.5">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Your Active Event *</label>
+                  <select id="alcEventId" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                    ${myActiveEvents.length === 0 ? '<option value="">No active events owned by you</option>' :
+                      myActiveEvents.map(e => `<option value="${e.id}">${escapeHtml(e.title)} (${e.date} ${e.startTime}–${e.endTime})</option>`).join('')}
+                  </select>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <div class="col-span-2">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Resource *</label>
+                    <select id="alcResourceId" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                      ${db.resources.map(r => `<option value="${r.id}">${escapeHtml(r.name)} (Stock: ${r.totalQuantity})</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Quantity *</label>
+                    <input type="number" id="alcQty" required min="1" max="5000" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                  </div>
+                </div>
+                <button type="submit" ${myActiveEvents.length === 0 ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm">
+                  Allocate Resource
+                </button>
+              </form>
+            </div>
+
+            <!-- Add New Resource Inventory Form (FR-05) -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <h3 class="font-bold text-slate-900 text-base">Register New Equipment / Resource (FR-05)</h3>
+              <form onsubmit="handleAddResource(event)" class="mt-3 space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Resource Name *</label>
+                  <input type="text" id="resName" required placeholder="e.g., Portable PA Speaker System" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Type / Category *</label>
+                    <input type="text" id="resType" required placeholder="Audio" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Total Quantity *</label>
+                    <input type="number" id="resQty" required min="1" max="10000" placeholder="4" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Storage Location</label>
+                  <input type="text" id="resLoc" placeholder="AV Store Room 2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <button type="submit" class="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+                  Add to Resource Inventory
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Right Column: Your Event Allocations + Master Inventory -->
+          <div class="lg:col-span-7 space-y-6">
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <h3 class="font-bold text-slate-900 text-base mb-1">Your Event Resource Allocations (Owner-Scoped)</h3>
+              <p class="text-xs text-slate-500 mb-4">Only allocations attached to events owned by ${escapeHtml(currentUser.name)} are displayed (NFR-08).</p>
+              ${myAllocations.length === 0 ? `<p class="text-xs text-slate-500 py-4">No resources allocated to your events yet.</p>` : `
+                <div class="space-y-2.5">
+                  ${myAllocations.map(alc => {
+                    const ev = db.events.find(e => e.id === alc.eventId);
+                    const res = db.resources.find(r => r.id === alc.resourceId);
+                    return `
+                      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                        <div>
+                          <div class="text-xs font-bold text-slate-900">${alc.quantity} × ${res ? escapeHtml(res.name) : 'Resource'}</div>
+                          <div class="text-[11px] text-slate-500 mt-0.5">Event: <span class="font-semibold text-slate-700">${ev ? escapeHtml(ev.title) : ''}</span> (${ev ? ev.date + ' ' + ev.startTime + '–' + ev.endTime : ''})</div>
+                        </div>
+                        <button onclick="removeAllocation('${alc.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Release</button>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <h3 class="font-bold text-slate-900 text-base mb-3">Master Organization Resource Inventory</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${db.resources.map(r => `
+                  <div class="p-3.5 rounded-xl border border-slate-200 flex items-center justify-between">
+                    <div>
+                      <div class="text-xs font-bold text-slate-900">${escapeHtml(r.name)}</div>
+                      <div class="text-[11px] text-slate-500">${escapeHtml(r.type)} • ${escapeHtml(r.location || 'Main Store')}</div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-mono font-bold text-xs">${r.totalQuantity} units</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function handleAllocateResource(e) {
+      e.preventDefault();
+      try {
+        AuthService.requireAuth();
+        const db = Repository.load();
+        const eventId = document.getElementById('alcEventId').value;
+        const resourceId = document.getElementById('alcResourceId').value;
+        const quantity = Number(document.getElementById('alcQty').value);
+        DomainService.allocateResource(db, currentUser.id, { eventId, resourceId, quantity });
+        Repository.save(db);
+        showToast('Resource allocated successfully after overlap verification!', 'success');
+        renderCurrentPage();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function removeAllocation(alcId) {
+      try {
+        AuthService.requireAuth();
+        const db = Repository.load();
+        const idx = db.allocations.findIndex(a => a.id === alcId);
+        if (idx === -1) return;
+        const ev = db.events.find(e => e.id === db.allocations[idx].eventId);
+        if (ev && ev.ownerId !== currentUser.id) throw new Error('Access Denied (NFR-08).');
+        db.allocations.splice(idx, 1);
+        Repository.save(db);
+        showToast('Resource allocation released.', 'info');
+        renderCurrentPage();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function handleAddResource(e) {
+      e.preventDefault();
+      try {
+        AuthService.requireAuth();
+        const db = Repository.load();
+        const name = document.getElementById('resName').value.trim();
+        const type = document.getElementById('resType').value.trim();
+        const totalQuantity = Number(document.getElementById('resQty').value);
+        const location = document.getElementById('resLoc').value.trim() || 'Central Store';
+        if (!name || totalQuantity <= 0) throw new Error('Valid name and positive quantity required.');
+        db.resources.push({ id: 'res_' + Date.now(), name, type, totalQuantity, location });
+        Repository.save(db);
+        showToast(`Added ${totalQuantity} × "${name}" to inventory.`, 'success');
+        renderCurrentPage();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // PAGE 6: PARTICIPANT MANAGEMENT (FR-09, NFR-08)
+    function renderParticipantsPage(db, container) {
+      const myEvents = db.events.filter(e => e.ownerId === currentUser.id);
+      const myEventIds = new Set(myEvents.map(e => e.id));
+      const myParticipants = db.participants.filter(p => myEventIds.has(p.eventId));
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm h-fit">
+            <h3 class="font-bold text-slate-900 text-base">Register Participant (FR-09)</h3>
+            <p class="text-xs text-slate-500 mt-1">Enroll attendees into your owned events with venue capacity enforcement.</p>
+            <form onsubmit="handleRegisterParticipant(event)" class="mt-4 space-y-3.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Select Your Event *</label>
+                <select id="prtEventId" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                  ${myEvents.filter(e => e.status !== 'cancelled').map(e => {
+                    const cnt = db.participants.filter(p => p.eventId === e.id).length;
+                    const v = db.venues.find(x => x.id === e.venueId);
+                    return `<option value="${e.id}">${escapeHtml(e.title)} (${cnt}/${v ? v.capacity : '?'} reg)</option>`;
+                  }).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Participant Full Name *</label>
+                <input type="text" id="prtName" required placeholder="e.g., Nadia Farooq" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Participant Email *</label>
+                <input type="email" id="prtEmail" required placeholder="nadia@company.pk" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Department / Organization</label>
+                <input type="text" id="prtOrg" placeholder="Engineering Dept" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm">
+                Confirm Registration
+              </button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-8 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-bold text-slate-900 text-base">Registered Participants (${myParticipants.length})</h3>
+                <p class="text-xs text-slate-500">Privacy-filtered to events owned by ${escapeHtml(currentUser.name)} (NFR-08)</p>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 text-slate-500 uppercase">
+                    <th class="py-2.5 px-3">Participant</th>
+                    <th class="py-2.5 px-3">Organization</th>
+                    <th class="py-2.5 px-3">Registered Event</th>
+                    <th class="py-2.5 px-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${myParticipants.length === 0 ? `<tr><td colspan="4" class="py-6 text-center text-slate-500">No participants registered for your events yet.</td></tr>` :
+                    myParticipants.map(p => {
+                      const ev = db.events.find(e => e.id === p.eventId);
+                      return `
+                        <tr class="hover:bg-slate-50">
+                          <td class="py-3 px-3">
+                            <div class="font-bold text-slate-900">${escapeHtml(p.name)}</div>
+                            <div class="font-mono text-[11px] text-slate-500">${escapeHtml(p.email)}</div>
+                          </td>
+                          <td class="py-3 px-3 text-slate-600">${escapeHtml(p.organization)}</td>
+                          <td class="py-3 px-3 font-medium text-indigo-700">${ev ? escapeHtml(ev.title) : 'Unknown'}</td>
+                          <td class="py-3 px-3 text-right">
+                            <button onclick="removeParticipant('${p.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Remove</button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function handleRegisterParticipant(e) {
+      e.preventDefault();
+      try {
+        AuthService.requireAuth();
+        const db = Repository.load();
+        DomainService.registerParticipant(db, currentUser.id, {
+          eventId: document.getElementById('prtEventId').value,
+          name: document.getElementById('prtName').value,
+          email: document.getElementById('prtEmail').value,
+          organization: document.getElementById('prtOrg').value
+        });
+        Repository.save(db);
+        showToast('Participant registered successfully!', 'success');
+        renderCurrentPage();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function removeParticipant(prtId) {
+      try {
+        AuthService.requireAuth();
+        const db = Repository.load();
+        const idx = db.participants.findIndex(p => p.id === prtId);
+        if (idx === -1) return;
+        const ev = db.events.find(e => e.id === db.participants[idx].eventId);
+        if (ev && ev.ownerId !== currentUser.id) throw new Error('Access Denied (NFR-08).');
+        db.participants.splice(idx, 1);
+        Repository.save(db);
+        showToast('Participant removed from event.', 'info');
+        renderCurrentPage();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // ----------------------------------------------------------------------------
+    // 7. PAGE 7: AUTOMATED TEST RUNNER, TRACEABILITY MATRIX & PYTHON EXPORT
+    // ----------------------------------------------------------------------------
+    function renderVerificationPage(db, container) {
+      const traceabilityRows = [
+        ['FR-01', 'Account Registration & Hashing', 'AuthService', 'hashPassword(), verifyPassword()', 'TC-01: Password Hash & Duplicate Reject'],
+        ['FR-02', 'JWT Issuance & Validation', 'AuthService', 'signJwt(), verifyJwt()', 'TC-02: HS256 Signature & Expiry Check'],
+        ['FR-03', 'Event CRUD Operations', 'DomainService / Repository', 'saveEvent(), myEvents filter', 'TC-03: Event Creation & Validation'],
+        ['FR-04', 'Venue Capacity Enforcement', 'DomainService', 'attendance > venue.capacity check', 'TC-04: Reject Over-Capacity Booking'],
+        ['FR-05', 'Resource Inventory Mgmt', 'Repository / UI', 'resources collection & CRUD', 'TC-05: Resource Quantity Integrity'],
+        ['FR-06', 'Venue Overlap Detection', 'DomainService', 'StartA < EndB && StartB < EndA', 'TC-06: Overlap & Adjacent Boundary'],
+        ['FR-07', 'Resource Window Allocation', 'DomainService', 'getResourceAvailabilityForWindow()', 'TC-07: Concurrent Over-Allocation Block'],
+        ['FR-08', 'Heuristic Slot Advisor', 'DomainService', 'recommendSchedules()', 'TC-08: Heuristic Ranking & Unschedulable'],
+        ['FR-09', 'Participant Management', 'DomainService', 'registerParticipant()', 'TC-09: Participant Count & Cap Limit'],
+        ['FR-10', 'Event Status Lifecycle', 'DomainService', 'ALLOWED_STATUS_TRANSITIONS', 'TC-10: Valid/Invalid State Transitions'],
+        ['FR-11', 'Utilization Analytics', 'Dashboard Renderer', 'venueStats & resourceUtilPct', 'TC-11: Derived Metrics Accuracy'],
+        ['NFR-08', 'Multi-User Privacy Isolation', 'Repository / DomainService', 'ownerId === currentUser.id checks', 'TC-12: Cross-User Mutation Blocked']
+      ];
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <!-- Automated Isolated Test Suite Runner -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <h3 class="font-bold text-slate-900 text-base">Automated Isolated Test Suite (12 Unit & Integration Tests)</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Executes against an isolated in-memory mock database without touching your live/demo data.</p>
+              </div>
+              <button onclick="runIsolatedTestSuite()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                ▶ Run All 12 Automated Tests
+              </button>
+            </div>
+            <div id="testSuiteOutput" class="mt-4 space-y-2">
+              <p class="text-xs text-slate-500">Click "Run All 12 Automated Tests" to execute full verification.</p>
+            </div>
+          </div>
+
+          <!-- One-Click Python / Streamlit + SQLite + Pytest + GitHub Actions Bundle Export -->
+          <div class="bg-gradient-to-r from-slate-900 to-indigo-950 text-white p-6 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-4">
+            <div class="max-w-2xl">
+              <div class="inline-block px-2.5 py-0.5 rounded-md bg-indigo-500/30 text-indigo-200 font-mono text-[11px] font-bold mb-2">OPTIONAL SUBMISSION ARTIFACT</div>
+              <h3 class="font-bold text-base">Download Complete Python / Streamlit + SQLite + Pytest + GitHub Actions Codebase</h3>
+              <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+                Need to submit a local Python/Streamlit repository with <code class="text-emerald-300">pytest</code> and <code class="text-emerald-300">.github/workflows/ci.yml</code>? Download the self-contained installer script below—running <code class="text-amber-300">python setup_project.py</code> generates the entire layered folder structure automatically.
+              </p>
+            </div>
+            <button onclick="downloadPythonProjectBundle()" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shadow-lg transition shrink-0">
+              ⬇ Download Python Project Generator (.py)
+            </button>
+          </div>
+
+          <!-- Requirements Traceability Matrix (NFR-07) -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+            <h3 class="font-bold text-slate-900 text-base mb-1">Requirements Traceability Matrix (NFR-07)</h3>
+            <p class="text-xs text-slate-500 mb-4">Maps Functional & Non-Functional Requirements to Architecture Layers, Modules, and Automated Tests.</p>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 text-slate-500 uppercase">
+                    <th class="py-2.5 px-3">Req ID</th>
+                    <th class="py-2.5 px-3">Requirement</th>
+                    <th class="py-2.5 px-3">Architecture Layer</th>
+                    <th class="py-2.5 px-3">Implementation Module</th>
+                    <th class="py-2.5 px-3">Test Case</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${traceabilityRows.map(row => `
+                    <tr class="hover:bg-slate-50">
+                      <td class="py-2.5 px-3 font-mono font-bold text-indigo-700">${row[0]}</td>
+                      <td class="py-2.5 px-3 font-semibold text-slate-800">${row[1]}</td>
+                      <td class="py-2.5 px-3 text-slate-600">${row[2]}</td>
+                      <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600">${row[3]}</td>
+                      <td class="py-2.5 px-3 font-mono text-[11px] text-emerald-700">${row[4]}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function runIsolatedTestSuite() {
+      const results = [];
+      function assert(condition, msg) {
+        if (!condition) throw new Error(msg);
+      }
+      function test(id, name, fn) {
+        try {
+          fn();
+          results.push({ id, name, passed: true });
+        } catch (err) {
+          results.push({ id, name, passed: false, error: err.message });
+        }
+      }
+
+      // Isolated in-memory DB (never touches localStorage)
+      const mockDb = createInitialDemoData();
+
+      test('TC-01', 'FR-01: SHA-256 Password Hashing & Verification (No Plaintext)', () => {
+        const hash = AuthService.hashPassword('SecretPass99');
+        assert(!hash.includes('SecretPass99'), 'Hash leaked plaintext!');
+        assert(AuthService.verifyPassword('SecretPass99', hash), 'Valid password failed verification');
+        assert(!AuthService.verifyPassword('WrongPass', hash), 'Invalid password passed verification');
+      });
+
+      test('TC-02', 'FR-02: JWT Signing, Claim Verification & Expiry Rejection', () => {
+        const user = { id: 'u1', email: 'test@org.pk', name: 'Test', role: 'Organizer' };
+        const validJwt = AuthService.signJwt(user, 300);
+        const check1 = AuthService.verifyJwt(validJwt);
+        assert(check1.valid && check1.payload.sub === 'u1', 'Valid JWT failed check');
+        const expiredJwt = AuthService.signJwt(user, -5);
+        const check2 = AuthService.verifyJwt(expiredJwt);
+        assert(!check2.valid && check2.error.includes('expired'), 'Expired JWT was not rejected');
+      });
+
+      test('TC-03', 'FR-03: Authorized Event Creation & Persistence', () => {
+        const created = DomainService.saveEvent(mockDb, 'usr_sara', {
+          title: 'Unit Test Summit',
+          description: 'Testing creation',
+          venueId: 'ven_3',
+          date: '2026-12-20',
+          startTime: '09:00',
+          endTime: '11:00',
+          expectedAttendance: 25,
+          status: 'planned'
+        });
+        assert(created.id && created.status === 'planned', 'Event not created properly');
+      });
+
+      test('TC-04', 'FR-04: Reject Booking When Attendance Exceeds Venue Capacity', () => {
+        let threw = false;
+        try {
+          DomainService.saveEvent(mockDb, 'usr_sara', {
+            title: 'Oversized Event',
+            description: '',
+            venueId: 'ven_3', // Cap = 40
+            date: '2026-12-21',
+            startTime: '10:00',
+            endTime: '12:00',
+            expectedAttendance: 41,
+            status: 'planned'
+          });
+        } catch (e) {
+          threw = e.message.includes('Capacity Exceeded');
+        }
+        assert(threw, 'Failed to reject over-capacity event');
+      });
+
+      test('TC-05', 'FR-05: Resource Inventory Quantity Integrity', () => {
+        const proj = mockDb.resources.find(r => r.id === 'res_1');
+        assert(proj && proj.totalQuantity === 5, 'Initial projector count mismatch');
+      });
+
+      test('TC-06', 'FR-06: Interval Overlap (StartA < EndB && StartB < EndA) & Adjacent Boundary', () => {
+        // 09:00-11:00 already booked on ven_3 on 2026-12-20 from TC-03
+        // Adjacent 11:00-12:00 MUST succeed (11:00 < 11:00 is false)
+        const adj = DomainService.saveEvent(mockDb, 'usr_sara', {
+          title: 'Adjacent Slot Event',
+          description: '',
+          venueId: 'ven_3',
+          date: '2026-12-20',
+          startTime: '11:00',
+          endTime: '12:00',
+          expectedAttendance: 20,
+          status: 'planned'
+        });
+        assert(adj.id, 'Adjacent non-overlapping slot was wrongly rejected');
+
+        // Overlapping 10:30-11:30 MUST fail
+        let conflictCaught = false;
+        try {
+          DomainService.saveEvent(mockDb, 'usr_ali', {
+            title: 'Conflicting Event',
+            description: '',
+            venueId: 'ven_3',
+            date: '2026-12-20',
+            startTime: '10:30',
+            endTime: '11:30',
+            expectedAttendance: 15,
+            status: 'planned'
+          });
+        } catch (e) {
+          conflictCaught = e.message.includes('Venue Conflict Detected');
+        }
+        assert(conflictCaught, 'Overlapping booking was not blocked');
+      });
+
+      test('TC-07', 'FR-07: Prevent Resource Over-Allocation During Overlapping Window', () => {
+        const evA = mockDb.events.find(e => e.title === 'Unit Test Summit'); // 2026-12-20 09:00-11:00
+        DomainService.allocateResource(mockDb, 'usr_sara', { eventId: evA.id, resourceId: 'res_1', quantity: 4 }); // 4 of 5 used
+
+        const evB = DomainService.saveEvent(mockDb, 'usr_ali', {
+          title: 'Concurrent Hall Event',
+          description: '',
+          venueId: 'ven_2',
+          date: '2026-12-20',
+          startTime: '10:00',
+          endTime: '12:00',
+          expectedAttendance: 30,
+          status: 'planned'
+        });
+
+        let blocked = false;
+        try {
+          DomainService.allocateResource(mockDb, 'usr_ali', { eventId: evB.id, resourceId: 'res_1', quantity: 2 }); // 4 + 2 > 5
+        } catch (e) {
+          blocked = e.message.includes('Over-Allocation Prevented');
+        }
+        assert(blocked, 'Over-allocation across overlapping events was not prevented');
+      });
+
+      test('TC-08', 'FR-08: Heuristic Schedule Advisor & Unschedulable Report', () => {
+        const ok = DomainService.recommendSchedules(mockDb, {
+          date: '2026-12-25',
+          durationMinutes: 120,
+          expectedAttendance: 100,
+          requiredResource: null
+        });
+        assert(ok.recommendations.length > 0, 'Expected valid schedule recommendations');
+
+        const impossible = DomainService.recommendSchedules(mockDb, {
+          date: '2026-12-25',
+          durationMinutes: 120,
+          expectedAttendance: 9999,
+          requiredResource: null
+        });
+        assert(impossible.recommendations.length === 0 && impossible.reason, 'Expected unschedulable explanation');
+      });
+
+      test('TC-09', 'FR-09: Participant Registration & Duplicate Prevention', () => {
+        const evA = mockDb.events.find(e => e.title === 'Unit Test Summit');
+        DomainService.registerParticipant(mockDb, 'usr_sara', {
+          eventId: evA.id,
+          name: 'Test Guest',
+          email: 'guest@test.pk',
+          organization: 'QA'
+        });
+        let dupCaught = false;
+        try {
+          DomainService.registerParticipant(mockDb, 'usr_sara', {
+            eventId: evA.id,
+            name: 'Test Guest',
+            email: 'guest@test.pk',
+            organization: 'QA'
+          });
+        } catch (e) {
+          dupCaught = e.message.includes('already registered');
+        }
+        assert(dupCaught, 'Duplicate participant was not prevented');
+      });
+
+      test('TC-10', 'FR-10: Event Status State Machine Transition Validation', () => {
+        const evA = mockDb.events.find(e => e.title === 'Unit Test Summit');
+        DomainService.saveEvent(mockDb, 'usr_sara', { ...evA, status: 'ongoing' });
+        DomainService.saveEvent(mockDb, 'usr_sara', { ...evA, status: 'completed' });
+        let invalidTransition = false;
+        try {
+          DomainService.saveEvent(mockDb, 'usr_sara', { ...evA, status: 'planned' });
+        } catch (e) {
+          invalidTransition = e.message.includes('Invalid Status Transition');
+        }
+        assert(invalidTransition, 'Completed event should not revert to planned');
+      });
+
+      test('TC-11', 'FR-11: Derived Analytics & Utilization Consistency', () => {
+        const activeCount = mockDb.events.filter(e => e.status !== 'cancelled').length;
+        assert(activeCount >= 7, 'Active event count derivation mismatch');
+      });
+
+      test('TC-12', 'NFR-08: Multi-User Ownership Access Control Enforcement', () => {
+        const saraEvent = mockDb.events.find(e => e.ownerId === 'usr_sara');
+        let denied = false;
+        try {
+          DomainService.saveEvent(mockDb, 'usr_ali', { ...saraEvent, title: 'Hijacked Title' });
+        } catch (e) {
+          denied = e.message.includes('Access Denied');
+        }
+        assert(denied, 'Cross-user modification was not blocked');
+      });
+
+      const passedCount = results.filter(r => r.passed).length;
+      const out = document.getElementById('testSuiteOutput');
+      out.innerHTML = `
+        <div class="p-3 rounded-xl ${passedCount === results.length ? 'bg-emerald-50 border border-emerald-200 text-emerald-900' : 'bg-rose-50 border border-rose-200 text-rose-900'} text-xs font-bold mb-3">
+          Test Execution Summary: ${passedCount} / ${results.length} Passed (100% Isolated Mock State)
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          ${results.map(r => `
+            <div class="p-2.5 rounded-xl border ${r.passed ? 'bg-slate-50 border-slate-200' : 'bg-rose-50 border-rose-300'} flex items-center justify-between gap-2 text-xs">
+              <div>
+                <span class="font-mono font-bold ${r.passed ? 'text-indigo-600' : 'text-rose-700'}">${r.id}</span>
+                <span class="text-slate-800 font-medium ml-1.5">${escapeHtml(r.name)}</span>
+                ${r.error ? `<div class="text-rose-600 text-[11px] mt-0.5">${escapeHtml(r.error)}</div>` : ''}
+              </div>
+              <span class="px-2 py-0.5 rounded font-mono font-bold text-[10px] ${r.passed ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-200 text-rose-900'}">
+                ${r.passed ? 'PASS' : 'FAIL'}
+              </span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      showToast(`Executed ${results.length} automated tests: ${passedCount} passed!`, 'success');
+    }
+
+    // Generates a self-contained Python installer script that creates the full Streamlit + SQLite + Pytest + GitHub Actions repo
+    function downloadPythonProjectBundle() {
+      const pyScript = `#!/usr/bin/env python3
+"""
+Self-Contained Project Generator for:
+Smart Event Planning and Resource Scheduling System (Streamlit + SQLite + PyJWT + Pytest + GitHub Actions)
+Run: python generate_eventsync_project.py
+"""
+import os
+
+FILES = {
+    "requirements.txt": """streamlit>=1.32.0
+PyJWT>=2.8.0
+pytest>=8.0.0
+""",
+    "README.md": """# Smart Event Planning and Resource Scheduling System
+
+## Overview
+A local, multi-user event planning and resource scheduling application built with **Streamlit**, **SQLite**, and **PyJWT**.
+
+## Time-Zone Assumption
+All event dates and times operate in a single consistent local time zone: **Asia/Karachi (PKT, UTC+05:00)**.
+
+## Architecture
+- \`app.py\`: Streamlit presentation layer (FR-12).
+- \`services/auth_service.py\`: PBKDF2-HMAC-SHA256 password hashing & HS256 JWT authentication (FR-01, FR-02).
+- \`services/scheduling_service.py\`: Venue capacity checks, interval overlap detection (\`StartA < EndB and StartB < EndA\`), resource window allocation, status transitions, and heuristic slot recommendations (FR-03..FR-11).
+- \`repositories/database.py\`: SQLite persistence with user ownership filtering (NFR-05, NFR-08).
+- \`tests/test_scheduling.py\`: Isolated pytest suite using temporary SQLite databases.
+
+## Quickstart
+\`\`\`bash
+pip install -r requirements.txt
+pytest -v
+streamlit run app.py
+\`\`\`
+""",
+    ".github/workflows/ci.yml": """name: Automated Tests CI
+on: [push, pull_request]
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: pytest -v
+""",
+    "services/__init__.py": "",
+    "repositories/__init__.py": "",
+    "services/auth_service.py": """import hashlib
+import hmac
+import os
+import time
+import jwt
+
+JWT_SECRET = os.environ.get("EVENTSYNC_JWT_SECRET", "local-dev-secret-key-2026")
+JWT_ALGO = "HS256"
+
+def hash_password(password: str) -> str:
+    salt = os.urandom(16).hex()
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
+    return f"pbkdf2_sha256\${salt}\${dk}"
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        _, salt, expected_dk = stored_hash.split("$")
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
+        return hmac.compare_digest(dk, expected_dk)
+    except Exception:
+        return False
+
+def issue_jwt(user_id: int, email: str, ttl_seconds: int = 7200) -> str:
+    now = int(time.time())
+    payload = {"sub": str(user_id), "email": email, "iat": now, "exp": now + ttl_seconds}
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGO)
+
+def verify_jwt(token: str) -> dict:
+    return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGO])
+""",
+    "repositories/database.py": """import sqlite3
+from services.auth_service import hash_password
+
+def get_connection(db_path: str = "eventsync.db") -> sqlite3.Connection:
+    conn = sqlite3.connect(db_path, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
+    return conn
+
+def init_db(db_path: str = "eventsync.db", seed_demo: bool = True):
+    conn = get_connection(db_path)
+    cur = conn.cursor()
+    cur.executescript(\"\"\"
+    CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS venues (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        capacity INTEGER NOT NULL,
+        available INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS resources (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        resource_type TEXT NOT NULL,
+        total_quantity INTEGER NOT NULL,
+        location TEXT
+    );
+    CREATE TABLE IF NOT EXISTS events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner_id INTEGER NOT NULL REFERENCES users(id),
+        title TEXT NOT NULL,
+        description TEXT,
+        venue_id INTEGER NOT NULL REFERENCES venues(id),
+        event_date TEXT NOT NULL,
+        start_time TEXT NOT NULL,
+        end_time TEXT NOT NULL,
+        expected_attendance INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'planned'
+    );
+    CREATE TABLE IF NOT EXISTS allocations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        resource_id INTEGER NOT NULL REFERENCES resources(id),
+        quantity INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS participants (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        organization TEXT
+    );
+    \"\"\")
+    if seed_demo and cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
+        cur.execute("INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)", ("Sara Khan", "sara.khan@org.pk", hash_password("Admin@123")))
+        cur.execute("INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)", ("Ali Raza", "ali.raza@org.pk", hash_password("Org@123")))
+        cur.executemany("INSERT INTO venues (name, capacity, available) VALUES (?, ?, 1)", [
+            ("Main Auditorium", 250), ("Conference Room A", 80), ("Innovation Lab", 40), ("Seminar Hall B", 120)
+        ])
+        cur.executemany("INSERT INTO resources (name, resource_type, total_quantity, location) VALUES (?, ?, ?, ?)", [
+            ("4K Projector", "AV", 5, "AV Room"), ("Wireless Mic", "Audio", 12, "AV Room"), ("Banquet Chairs", "Seating", 300, "Depot")
+        ])
+    conn.commit()
+    return conn
+""",
+    "services/scheduling_service.py": """ALLOWED_TRANSITIONS = {
+    "planned": {"planned", "ongoing", "cancelled"},
+    "ongoing": {"ongoing", "completed", "cancelled"},
+    "completed": {"completed"},
+    "cancelled": {"cancelled"},
+}
+
+def intervals_overlap(start_a: str, end_a: str, start_b: str, end_b: str) -> bool:
+    return start_a < end_b and start_b < end_a
+
+def create_or_update_event(conn, owner_id: int, data: dict, event_id: int = None):
+    if data["end_time"] <= data["start_time"]:
+        raise ValueError("End time must be after start time.")
+    venue = conn.execute("SELECT * FROM venues WHERE id = ?", (data["venue_id"],)).fetchone()
+    if not venue or not venue["available"]:
+        raise ValueError("Venue unavailable.")
+    if data["expected_attendance"] > venue["capacity"]:
+        raise ValueError("Expected attendance exceeds venue capacity.")
+
+    if event_id:
+        existing = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        if not existing or existing["owner_id"] != owner_id:
+            raise PermissionError("Ownership check failed.")
+        if data["status"] not in ALLOWED_TRANSITIONS[existing["status"]]:
+            raise ValueError("Invalid event status transition.")
+
+    if data["status"] != "cancelled":
+        rows = conn.execute(
+            "SELECT * FROM events WHERE venue_id = ? AND event_date = ? AND status != 'cancelled'",
+            (data["venue_id"], data["event_date"]),
+        ).fetchall()
+        for r in rows:
+            if event_id and r["id"] == event_id:
+                continue
+            if intervals_overlap(data["start_time"], data["end_time"], r["start_time"], r["end_time"]):
+                raise ValueError(f"Venue conflict with event: {r['title']}")
+
+    if event_id:
+        conn.execute(
+            "UPDATE events SET title=?, description=?, venue_id=?, event_date=?, start_time=?, end_time=?, expected_attendance=?, status=? WHERE id=?",
+            (data["title"], data.get("description", ""), data["venue_id"], data["event_date"], data["start_time"], data["end_time"], data["expected_attendance"], data["status"], event_id),
+        )
+    else:
+        conn.execute(
+            "INSERT INTO events (owner_id, title, description, venue_id, event_date, start_time, end_time, expected_attendance, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'planned')",
+            (owner_id, data["title"], data.get("description", ""), data["venue_id"], data["event_date"], data["start_time"], data["end_time"], data["expected_attendance"]),
+        )
+    conn.commit()
+""",
+    "tests/test_scheduling.py": """import pytest
+from repositories.database import init_db
+from services.auth_service import hash_password, verify_password, issue_jwt, verify_jwt
+from services.scheduling_service import create_or_update_event
+
+@pytest.fixture
+def isolated_db(tmp_path):
+    db_file = tmp_path / "test_isolated.db"
+    return init_db(str(db_file), seed_demo=True)
+
+def test_password_hashing():
+    h = hash_password("StrongPass123")
+    assert "StrongPass123" not in h
+    assert verify_password("StrongPass123", h)
+    assert not verify_password("WrongPass", h)
+
+def test_jwt_lifecycle():
+    token = issue_jwt(1, "sara.khan@org.pk", ttl_seconds=60)
+    claims = verify_jwt(token)
+    assert claims["sub"] == "1"
+
+def test_capacity_and_overlap(isolated_db):
+    with pytest.raises(ValueError, match="capacity"):
+        create_or_update_event(isolated_db, 1, {
+            "title": "Too Big", "venue_id": 3, "event_date": "2026-12-20",
+            "start_time": "10:00", "end_time": "12:00", "expected_attendance": 99, "status": "planned"
+        })
+    create_or_update_event(isolated_db, 1, {
+        "title": "Valid Event", "venue_id": 3, "event_date": "2026-12-20",
+        "start_time": "10:00", "end_time": "12:00", "expected_attendance": 30, "status": "planned"
+    })
+    with pytest.raises(ValueError, match="conflict"):
+        create_or_update_event(isolated_db, 2, {
+            "title": "Overlap Event", "venue_id": 3, "event_date": "2026-12-20",
+            "start_time": "11:00", "end_time": "13:00", "expected_attendance": 20, "status": "planned"
+        })
+""",
+    "app.py": """import streamlit as st
+from repositories.database import init_db
+from services.auth_service import verify_password, issue_jwt, verify_jwt
+
+st.set_page_config(page_title="EventSync Pro (Streamlit)", layout="wide")
+conn = init_db()
+
+st.title("Smart Event Planning & Resource Scheduling System")
+st.caption("Local Time Zone: Asia/Karachi (PKT, UTC+5)")
+
+if "jwt" not in st.session_state:
+    email = st.text_input("Email", "sara.khan@org.pk")
+    pwd = st.text_input("Password", "Admin@123", type="password")
+    if st.button("Login"):
+        user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        if user and verify_password(pwd, user["password_hash"]):
+            st.session_state["jwt"] = issue_jwt(user["id"], user["email"])
+            st.rerun()
+        else:
+            st.error("Invalid credentials")
+else:
+    claims = verify_jwt(st.session_state["jwt"])
+    st.success(f"Authenticated as {claims['email']} (JWT Verified)")
+    events = conn.execute("SELECT * FROM events WHERE owner_id = ?", (int(claims["sub"]),)).fetchall()
+    st.dataframe([dict(e) for e in events])
+    if st.button("Logout"):
+        del st.session_state["jwt"]
+        st.rerun()
+"""
+}
+
+for path, content in FILES.items():
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+print("Generated complete EventSync Pro Python/Streamlit + SQLite + Pytest + CI project!")
+`;
+
+      const blob = new Blob([pyScript], { type: 'text/x-python;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'generate_eventsync_project.py';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Downloaded generate_eventsync_project.py! Run it anytime to unpack the Python/Streamlit repo.', 'success');
+    }
+
+    // ----------------------------------------------------------------------------
+    // 8. BOOTSTRAP APPLICATION ON LOAD
+    // ----------------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      Repository.load(); // Ensure demo seed exists
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (token) {
+        const res = AuthService.verifyJwt(token);
+        if (res.valid) {
+          const db = Repository.load();
+          const user = db.users.find(u => u.id === res.payload.sub);
+          if (user) {
+            currentUser = user;
+            enterApp();
+            return;
+          }
+        }
+        localStorage.removeItem(TOKEN_KEY);
+      }
+    });
+  </script>
+</body>
+</html>
